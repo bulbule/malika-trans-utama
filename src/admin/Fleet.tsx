@@ -191,24 +191,24 @@ function UnitsSection({ classes }: { classes: FleetClass[] }) {
   }
   return <>
     <PageTitle title="Unit Armada"><button className={btnPrimary} onClick={() => setEditing('new')}>＋ Tambah unit</button></PageTitle>
-    {units.loading ? <p className="text-muted">Memuat…</p> : units.rows.length === 0 ? <Card><p className="text-muted">Belum ada unit.</p></Card> : <div className="space-y-3">
+    {units.loading ? <p className="text-muted">Memuat…</p> : units.rows.length === 0 ? <Card><p className="text-muted">Belum ada unit.</p></Card> : <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
       {units.rows.map((u, i) => {
         const own = photos.rows.filter(p => p.unit_id === u.id).sort((a, b) => a.sort - b.sort)
         const cover = own.find(p => p.kind === 'unit') ?? own.find(p => p.kind === 'spec')
         const c = classes.find(x => x.id === u.class_id)
-        return <Card key={u.id} className="flex flex-wrap items-center gap-3">
-          {cover ? <img src={cover.url} alt="" className="h-16 w-24 rounded-lg object-cover"/> : <div className="grid h-16 w-24 place-items-center rounded-lg bg-cream text-xs text-muted">Tanpa foto</div>}
-          <div className="min-w-0 flex-1">
-            <p className="font-display text-lg font-extrabold leading-tight">{u.name}</p>
-            <p className="text-sm text-muted">{c ? `${c.name} · ${u.seats ? `${u.seats} kursi` : c.seats_label}` : 'Tanpa golongan'}{u.is_featured && ' · Unggulan'}{!u.is_active && ' · Disembunyikan'}</p>
+        return <div key={u.id} className="flex flex-col overflow-hidden rounded-2xl border border-line bg-white">
+          {cover ? <img src={cover.url} alt="" className="aspect-[1.4] w-full bg-[#e9eeff] object-contain p-1.5"/> : <div className="grid aspect-[1.4] w-full place-items-center bg-cream text-xs text-muted">Tanpa foto</div>}
+          <div className="flex flex-1 flex-col p-3">
+            <p className="font-display text-base font-extrabold leading-tight">{u.name}</p>
+            <p className="mt-1 flex-1 text-sm text-muted">{c ? `${c.name} · ${u.seats ? `${u.seats} kursi` : c.seats_label}` : 'Tanpa golongan'}{u.is_featured && ' · Unggulan'}{!u.is_active && ' · Disembunyikan'}</p>
+            <div className="mt-3 grid grid-cols-2 gap-1.5">
+              <button className={btnPrimary} onClick={() => setEditing(u.id)}>Ubah</button>
+              <button className={btnDanger} onClick={() => remove(u)}>Hapus</button>
+              <button className={btnCls} disabled={i === 0} onClick={() => move(i, -1)} aria-label="Naikkan">↑</button>
+              <button className={btnCls} disabled={i === units.rows.length - 1} onClick={() => move(i, 1)} aria-label="Turunkan">↓</button>
+            </div>
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            <button className={btnCls} disabled={i === 0} onClick={() => move(i, -1)} aria-label="Naikkan">↑</button>
-            <button className={btnCls} disabled={i === units.rows.length - 1} onClick={() => move(i, 1)} aria-label="Turunkan">↓</button>
-            <button className={btnPrimary} onClick={() => setEditing(u.id)}>Ubah</button>
-            <button className={btnDanger} onClick={() => remove(u)}>Hapus</button>
-          </div>
-        </Card>
+        </div>
       })}
     </div>}
   </>
