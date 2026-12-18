@@ -1,3 +1,5 @@
+import { navClick } from './lib/route'
+import { slugify } from './lib/slug'
 import { useEffect, useRef, useState } from 'react'
 import { contact } from './malika'
 import { Icon, Picture, primary, outline, rupiah } from './ui'
@@ -29,7 +31,7 @@ export function answer(raw: string, data: SiteData): Msg {
   if (n && has(t, 'orang', 'org', 'penumpang', 'peserta', 'pax', 'kursi', 'seat', 'muat', 'cukup', 'bus apa', 'armada apa')) {
     const sorted = [...data.classes].sort((a, b) => maxSeat(a.seats_label) - maxSeat(b.seats_label))
     const fit = sorted.find(c => maxSeat(c.seats_label) >= n)
-    if (fit) return { from: 'bot', text: `Untuk ${n} orang, golongan yang pas: ${fit.name} (${fit.seats_label}). ${fit.note ? fit.note + ' ' : ''}Lihat unit dan fotonya di halaman golongan, atau cek harganya.`, actions: [{ label: `Lihat ${fit.name}`, href: `#/armada/${fit.id}` }, { label: 'Cek harga', run: 'price' }] }
+    if (fit) return { from: 'bot', text: `Untuk ${n} orang, golongan yang pas: ${fit.name} (${fit.seats_label}). ${fit.note ? fit.note + ' ' : ''}Lihat unit dan fotonya di halaman golongan, atau cek harganya.`, actions: [{ label: `Lihat ${fit.name}`, href: `/armada/${slugify(fit.name)}` }, { label: 'Cek harga', run: 'price' }] }
     const big = sorted[sorted.length - 1]
     const cap = big ? maxSeat(big.seats_label) : 0
     return { from: 'bot', text: `${n} orang lebih dari satu bus. Kapasitas terbesar kami ${cap} kursi (${big?.name}), jadi kemungkinan perlu ${cap ? Math.ceil(n / cap) : 2} unit. Admin bisa bantu atur.`, actions: [waAct] }
@@ -58,12 +60,12 @@ export function answer(raw: string, data: SiteData): Msg {
       const us = data.units.filter(u => (u.features ?? []).includes(k)).map(u => u.name)
       return us.length ? `• ${label}: ${us.slice(0, 4).join(', ')}` : null
     }).filter(Boolean)
-    return { from: 'bot', text: `Fasilitas berbeda per unit (umumnya AC, reclining seat, LCD TV, karaoke, charger HP, dispenser).${lines.length ? '\n' + lines.join('\n') : ''}\n\nCek fasilitas tiap unit di halaman golongannya, atau tanya admin untuk unit tertentu.`, actions: [{ label: 'Lihat armada', href: '#armada' }, waAct] }
+    return { from: 'bot', text: `Fasilitas berbeda per unit (umumnya AC, reclining seat, LCD TV, karaoke, charger HP, dispenser).${lines.length ? '\n' + lines.join('\n') : ''}\n\nCek fasilitas tiap unit di halaman golongannya, atau tanya admin untuk unit tertentu.`, actions: [{ label: 'Lihat armada', href: '/#armada' }, waAct] }
   }
 
   if (has(t, 'armada', 'unit', 'jenis', 'golongan', 'big bus', 'medium', 'hiace', 'sprinter', 'luxury', 'vip', 'kapasitas', 'bus apa')) {
     const lines = data.classes.map(c => `• ${c.name}: ${c.seats_label}`)
-    return { from: 'bot', text: `Pilihan armada kami:\n${lines.join('\n')}\n\nBuka salah satu golongan untuk melihat unit, foto spesifikasi, dan fasilitasnya.`, actions: [{ label: 'Lihat armada', href: '#armada' }, waAct] }
+    return { from: 'bot', text: `Pilihan armada kami:\n${lines.join('\n')}\n\nBuka salah satu golongan untuk melihat unit, foto spesifikasi, dan fasilitasnya.`, actions: [{ label: 'Lihat armada', href: '/#armada' }, waAct] }
   }
 
   if (has(t, 'pesan', 'booking', 'reservasi', 'order', 'cara sewa', 'rencana', 'jadwal', 'tersedia', 'ketersediaan')) return { from: 'bot', text: 'Cara pesan: isi rencana perjalanan (jemput, tujuan, tanggal, jumlah rombongan), lalu kirim lewat WhatsApp. Tim Malika akan konfirmasi harga dan ketersediaan unit. Pesanan resmi setelah dikonfirmasi.', actions: [{ label: 'Rencanakan perjalanan', run: 'plan' }, waAct] }
@@ -182,7 +184,7 @@ export default function Cs({ data, lift = false, onPrice, onPlan }: { data: Site
           <div className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${m.from === 'me' ? 'bg-brand-blue text-white' : 'bg-white text-ink ring-1 ring-line'}`}>
             <p className="whitespace-pre-line">{m.text}</p>
             {m.actions && <div className="mt-2 flex flex-wrap gap-1.5">{m.actions.map(a => a.href
-              ? <a key={a.label} href={a.href} target={a.href.startsWith('http') ? '_blank' : undefined} rel="noreferrer" onClick={() => { if (!a.href!.startsWith('http')) setOpen(false) }} className={`${a.label.includes('WhatsApp') ? primary : outline} !min-h-9 !px-3 !text-xs`}>{a.label}</a>
+              ? <a key={a.label} href={a.href} target={a.href.startsWith('http') ? '_blank' : undefined} rel="noreferrer" onClick={e => { if (!a.href!.startsWith('http')) { setOpen(false); if (a.href!.startsWith('/')) navClick(e) } }} className={`${a.label.includes('WhatsApp') ? primary : outline} !min-h-9 !px-3 !text-xs`}>{a.label}</a>
               : <button key={a.label} onClick={() => act(a)} className={`${outline} !min-h-9 !px-3 !text-xs`}>{a.label}</button>)}</div>}
           </div>
         </div>)}

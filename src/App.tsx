@@ -9,7 +9,9 @@ import type { Article, FleetClass, SiteData, Unit } from './lib/site'
 import { Markdown } from './lib/markdown'
 import Cs from './Cs'
 import { trackView } from './lib/track'
-import { PLAN_KEY, startPlan, useHash } from './lib/route'
+import { PLAN_KEY, go, navClick, startPlan, useHash, usePath } from './lib/route'
+import { slugify } from './lib/slug'
+import { applyMeta } from './lib/meta'
 
 const Admin = lazy(() => import('./admin/Admin'))
 
@@ -239,7 +241,7 @@ function Home({ data }: { data: SiteData }) {
             {classes.map(c => {
               const list = units.filter(u => u.class_id === c.id)
               const cover = coverOf(data, list[0])
-              return <a key={c.id} href={`#/armada/${c.id}`} className="group flex flex-col overflow-hidden rounded-xl border border-line bg-white hover:border-brand-blue">
+              return <a key={c.id} href={`/armada/${slugify(c.name)}`} onClick={navClick} className="group flex flex-col overflow-hidden rounded-xl border border-line bg-white hover:border-brand-blue">
                 {cover ? <Picture src={cover.url} alt="" loading="lazy" className={`aspect-[1.9] w-full bg-[#e9eeff] ${cover.kind === 'unit' ? 'object-contain p-3' : 'object-cover'}`}/> : <div className="grid aspect-[1.9] w-full place-items-center bg-[#e9eeff] text-brand-blue"><Icon name="bus" size={40}/></div>}
                 <div className="flex flex-1 flex-col p-4">
                   <h3 className="font-display text-lg font-extrabold">{c.name}</h3>
@@ -321,7 +323,7 @@ function Home({ data }: { data: SiteData }) {
         {articles.length > 0 && <section id="inspirasi" className="scroll-mt-5 pt-10 sm:pt-12">
           <SectionHeading id="inspirasi-title" tag="Inspirasi perjalanan" title="Artikel & Tips Perjalanan"><p>Cerita, panduan, dan ide rute untuk rombongan berikutnya.</p></SectionHeading>
           <ArticleCards items={articles.slice(0, 6)}/>
-          {articles.length > 6 && <a href="#/inspirasi" className={`${outline} mt-4`}>Lihat semua artikel <Icon name="arrow" size={17}/></a>}
+          {articles.length > 6 && <a href="/inspirasi" onClick={navClick} className={`${outline} mt-4`}>Lihat semua artikel <Icon name="arrow" size={17}/></a>}
         </section>}
 
       </div>
@@ -456,14 +458,21 @@ function UnitDetail({ unit, data, onClose, onOrder }: { unit: Unit; data: SiteDa
   </div>
 }
 
-function ClassPage({ id, data }: { id: number; data: SiteData }) {
-  const c = data.classes.find(x => x.id === id)
+function ClassPage({ slug, data }: { slug: string; data: SiteData }) {
+  const c = data.classes.find(x => slugify(x.name) === slug) ?? data.classes.find(x => String(x.id) === slug)
+  const id = c?.id ?? 0
   const [open, setOpen] = useState<Unit | null>(null)
   useEffect(() => { window.scrollTo({ top: 0 }) }, [id])
-  if (!c) return <PageShell data={data}><div className="py-10 text-center"><h1 className="font-display text-2xl font-extrabold">Golongan tidak ditemukan</h1><a href="#armada" className={`${outline} mt-4`}>Kembali ke armada</a></div></PageShell>
+  useEffect(() => {
+    if (!c) return
+    const first = data.units.find(u => u.class_id === c.id)
+    applyMeta({ title: `Sewa Bus ${c.name} (${c.seats_label}) | Malika Trans Utama`, description: `Sewa bus ${c.name} ${c.seats_label} dari Malika Trans Utama. ${c.note}`.trim().slice(0, 190), path: `/armada/${slugify(c.name)}`, image: coverOf(data, first)?.url })
+    return () => applyMeta({ path: '/' })
+  }, [c?.id, data.units.length])
+  if (!c) return <PageShell data={data}><div className="py-10 text-center"><h1 className="font-display text-2xl font-extrabold">Golongan tidak ditemukan</h1><a href="/#armada" onClick={navClick} className={`${outline} mt-4`}>Kembali ke armada</a></div></PageShell>
   const list = data.units.filter(u => u.class_id === c.id)
   return <PageShell data={data}>
-    <a href="#armada" className="text-sm font-bold text-brand-blue hover:underline">← Semua golongan</a>
+    <a href="/#armada" onClick={navClick} className="text-sm font-bold text-brand-blue hover:underline">← Semua golongan</a>
     <div className="mt-3"><SectionHeading id="class-title" tag="Golongan armada" title={c.name}><p><b className="text-brand-blue">{c.seats_label}</b>{c.note ? ` · ${c.note}` : ''}</p></SectionHeading></div>
     {list.length === 0 ? <div className="mt-6 rounded-2xl border border-line bg-white p-6"><p className="text-muted">Unit golongan ini belum ditampilkan. Hubungi admin untuk info ketersediaan.</p><a href={`${contact.whatsapp}?text=${encodeURIComponent(`Halo Malika Trans Utama, saya ingin info armada ${c.name}.`)}`} target="_blank" rel="noreferrer" className={`${primary} mt-4`}><Icon name="chat" size={18}/> WhatsApp Admin</a></div> :
     <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -487,7 +496,7 @@ function ClassPage({ id, data }: { id: number; data: SiteData }) {
 
 function ArticleCards({ items }: { items: SiteData['articles'] }) {
   return <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-    {items.map(a => <a key={a.id} href={`#/inspirasi/${a.slug}`} className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-white hover:border-brand-blue">
+    {items.map(a => <a key={a.id} href={`/inspirasi/${a.slug}`} onClick={navClick} className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-white hover:border-brand-blue">
       {a.cover_url ? <Picture src={a.cover_url} alt="" loading="lazy" className="aspect-[1.7] w-full object-cover"/> : <div className="aspect-[1.7] w-full bg-[#e9eeff]"/>}
       <div className="flex flex-1 flex-col p-4">
         <h3 className="font-display text-lg leading-snug font-extrabold">{a.title}</h3>
@@ -499,15 +508,15 @@ function ArticleCards({ items }: { items: SiteData['articles'] }) {
 }
 
 function PageShell({ children, data }: { children: ReactNode; data: SiteData }) {
-  const home = () => { window.location.hash = '#beranda'; window.scrollTo({ top: 0 }) }
+  const home = () => go('/')
   return <div className="min-h-screen bg-cream text-ink">
     <header className="bg-white"><div className={`${wrap} flex h-[70px] items-center justify-between gap-4`}>
       <Brand onHome={home}/>
-      <div className="flex items-center gap-2"><a href="#beranda" className={`${outline} hidden sm:inline-flex`}>Beranda</a><a href={contact.whatsapp} target="_blank" rel="noreferrer" className={`${primary} !px-3 md:!px-4`}><Icon name="chat" size={18}/> WhatsApp</a></div>
+      <div className="flex items-center gap-2"><a href="/" onClick={navClick} className={`${outline} hidden sm:inline-flex`}>Beranda</a><a href={contact.whatsapp} target="_blank" rel="noreferrer" className={`${primary} !px-3 md:!px-4`}><Icon name="chat" size={18}/> WhatsApp</a></div>
     </div></header>
     <main className={`${wrap} py-8 md:py-12`}>{children}</main>
-    <footer className="bg-ink py-8 text-white"><div className={`${wrap} text-sm text-[#dce4e9]`}>© {new Date().getFullYear()} Malika Trans Utama · {contact.phone} · <a href="#kontak" className="font-bold underline">Kontak</a></div></footer>
-    <Cs data={data} onPrice={() => { window.location.hash = '#rencana' }} onPlan={() => startPlan('', 'cs-chat')}/>
+    <footer className="bg-ink py-8 text-white"><div className={`${wrap} text-sm text-[#dce4e9]`}>© {new Date().getFullYear()} Malika Trans Utama · {contact.phone} · <a href="/#kontak" onClick={navClick} className="font-bold underline">Kontak</a></div></footer>
+    <Cs data={data} onPrice={() => go('/#rencana')} onPlan={() => startPlan('', 'cs-chat')}/>
   </div>
 }
 
@@ -521,16 +530,15 @@ function ArticleView({ slug, data }: { slug: string; data: SiteData }) {
   }, [slug])
   useEffect(() => {
     if (!article) return
-    const prev = document.title
-    document.title = `${article.title} | Malika Trans Utama`
-    return () => { document.title = prev }
+    applyMeta({ title: `${article.title} | Malika Trans Utama`, description: article.excerpt || article.title, path: `/inspirasi/${article.slug}`, image: article.cover_url ?? undefined })
+    return () => applyMeta({ path: '/' })
   }, [article])
   if (article === undefined) return <p className="py-10 text-center text-muted">Memuat artikel…</p>
-  if (article === null) return <div className="py-10 text-center"><h1 className="font-display text-2xl font-extrabold">Artikel tidak ditemukan</h1><a href="#/inspirasi" className={`${outline} mt-4`}>Lihat semua artikel</a></div>
+  if (article === null) return <div className="py-10 text-center"><h1 className="font-display text-2xl font-extrabold">Artikel tidak ditemukan</h1><a href="/inspirasi" onClick={navClick} className={`${outline} mt-4`}>Lihat semua artikel</a></div>
   const place = data.destinations.find(d => d.id === article.destination_id)?.name ?? ''
   const others = data.articles.filter(a => a.slug !== slug).slice(0, 3)
   return <article className="mx-auto max-w-3xl">
-    <a href="#/inspirasi" className="text-sm font-bold text-brand-blue hover:underline">← Semua artikel</a>
+    <a href="/inspirasi" onClick={navClick} className="text-sm font-bold text-brand-blue hover:underline">← Semua artikel</a>
     <h1 className="mt-3 font-display text-[clamp(2rem,4.5vw,3rem)] leading-tight font-extrabold tracking-[-.05em]">{article.title}</h1>
     {article.published_at && <p className="mt-2 text-sm text-muted">{new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' }).format(new Date(article.published_at))}</p>}
     {article.cover_url && <Picture src={article.cover_url} alt={article.title} loading="eager" className="mt-5 aspect-[1.8] w-full rounded-2xl object-cover"/>}
@@ -544,8 +552,9 @@ function ArticleView({ slug, data }: { slug: string; data: SiteData }) {
   </article>
 }
 
-function InspirationPages({ hash, data }: { hash: string; data: SiteData }) {
-  const slug = decodeURIComponent(hash.replace(/^#\/inspirasi\/?/, '').split(/[?#]/)[0])
+function InspirationPages({ path, data }: { path: string; data: SiteData }) {
+  const slug = decodeURIComponent(path.replace(/^\/inspirasi\/?/, '').replace(/\/$/, ''))
+  useEffect(() => { if (!slug) applyMeta({ title: 'Artikel & Tips Perjalanan Rombongan | Malika Trans Utama', description: 'Cerita, panduan, dan ide rute wisata untuk rombongan: tujuan, tips, dan rekomendasi bus dari Malika Trans Utama.', path: '/inspirasi' }) }, [slug])
   useEffect(() => { window.scrollTo({ top: 0 }) }, [slug])
   return <PageShell data={data}>{slug ? <ArticleView slug={slug} data={data}/> : <>
     <SectionHeading id="semua-artikel" tag="Inspirasi perjalanan" title="Artikel & Tips Perjalanan"><p>Cerita, panduan, dan ide rute untuk rombongan Anda.</p></SectionHeading>
@@ -553,12 +562,25 @@ function InspirationPages({ hash, data }: { hash: string; data: SiteData }) {
   </>}</PageShell>
 }
 
+// Tautan lama berbasis # diarahkan ke alamat biasa.
+function legacyRedirect() {
+  const m = /^#\/(inspirasi|armada)(\/[^?#]*)?$/.exec(window.location.hash)
+  if (m && window.location.pathname === '/') {
+    window.history.replaceState(null, '', `/${m[1]}${m[2] ?? ''}`)
+    window.dispatchEvent(new Event('mtu-nav'))
+  }
+}
+legacyRedirect()
+
 export default function App() {
   const hash = useHash()
+  const path = usePath().replace(/\/index\.html$/, '').replace(/(.)\/$/, '$1')
   const data = useSiteData()
-  useEffect(() => { trackView(hash) }, [hash.startsWith('#/') ? hash : ''])
-  if (hash.startsWith('#/admin')) return <Suspense fallback={<p className="p-8 text-center">Memuat dashboard…</p>}><Admin/></Suspense>
-  if (hash.startsWith('#/inspirasi')) return <InspirationPages hash={hash} data={data}/>
-  if (hash.startsWith('#/armada/')) return <ClassPage id={Number(hash.slice(9).split(/[?#/]/)[0])} data={data}/>
+  const admin = hash.startsWith('#/admin')
+  useEffect(() => { legacyRedirect() }, [hash])
+  useEffect(() => { if (!admin) trackView(path) }, [admin, path])
+  if (admin) return <Suspense fallback={<p className="p-8 text-center">Memuat dashboard…</p>}><Admin/></Suspense>
+  if (path === '/inspirasi' || path.startsWith('/inspirasi/')) return <InspirationPages path={path} data={data}/>
+  if (path.startsWith('/armada/')) return <ClassPage slug={decodeURIComponent(path.slice(8).replace(/\/$/, ''))} data={data}/>
   return <Home data={data}/>
 }

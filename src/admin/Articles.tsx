@@ -119,7 +119,7 @@ function Editor({ article, destinations, onBack, onSaved }: { article: Article |
           ? <><button className={btnCls} disabled={busy} onClick={() => save('draft')}>Jadikan draf</button><button className={btnPrimary} disabled={busy} onClick={() => save('published')}>Simpan perubahan</button></>
           : <><button className={btnCls} disabled={busy} onClick={() => save('draft')}>Simpan draf</button><button className={btnPrimary} disabled={busy} onClick={() => save('published')}>Terbitkan</button></>}
       </div>
-      {article?.status === 'published' && <p className="mt-2 text-sm"><a className="font-bold text-brand-blue hover:underline" href={`#/inspirasi/${article.slug}`} target="_blank" rel="noreferrer">Lihat artikel di website ↗</a></p>}
+      {article?.status === 'published' && <p className="mt-2 text-sm"><a className="font-bold text-brand-blue hover:underline" href={`/inspirasi/${article.slug}`} target="_blank" rel="noreferrer">Lihat artikel di website ↗</a></p>}
     </Card>
   </>
 }

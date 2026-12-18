@@ -17,16 +17,10 @@ function visitorId() {
   } catch { return '' }
 }
 
-export function pathFromHash(hash: string): string | null {
-  if (hash.startsWith('#/admin')) return null
-  const m = hash.match(/^#\/(armada|inspirasi)(\/[^?#]*)?/)
-  return m ? `/${m[1]}${m[2] ?? ''}`.replace(/\/$/, '') || '/' : '/'
-}
 
-export function trackView(hash: string) {
+export function trackView(path: string) {
   try {
-    const path = pathFromHash(hash)
-    if (!path || localStorage.getItem(NO_TRACK) === '1') return
+    if ( localStorage.getItem(NO_TRACK) === '1') return
     if (navigator.webdriver || /bot|crawl|spider|headless|lighthouse/i.test(navigator.userAgent)) return
     const seen = new Set<string>(JSON.parse(sessionStorage.getItem(SEEN) ?? '[]'))
     if (seen.has(path)) return
