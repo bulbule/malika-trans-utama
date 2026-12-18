@@ -1,0 +1,12 @@
+{
+  "description": "Sewa bus pariwisata Malika Trans Utama (Malika Wisata) untuk wisata, ziarah, study tour, dan perjalanan rombongan di Jabodetabek dan seluruh Indonesia.",
+  "robots": {
+    "index": true
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  },
+  "title": "Malika Trans Utama | Sewa Bus Pariwisata",
+  "language": "id"
+}
