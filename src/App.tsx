@@ -7,6 +7,7 @@ import { supabase } from './lib/supabase'
 import { FEATURES, featureLabel, fetchArticle, priceOf, useSiteData } from './lib/site'
 import type { Article, FleetClass, SiteData, Unit } from './lib/site'
 import { Markdown } from './lib/markdown'
+import Cs from './Cs'
 import { PLAN_KEY, startPlan, useHash } from './lib/route'
 
 const Admin = lazy(() => import('./admin/Admin'))
@@ -404,6 +405,8 @@ function Home({ data }: { data: SiteData }) {
         <p className="mt-2 text-center text-sm text-muted">Data perjalananmu juga tercatat agar tim Malika bisa menindaklanjuti.</p>
       </form>}
     </dialog>
+
+    <Cs data={data} lift onPrice={() => priceDialog.current?.showModal()} onPlan={() => plan()}/>
   </div>
 }
 
@@ -456,9 +459,9 @@ function ClassPage({ id, data }: { id: number; data: SiteData }) {
   const c = data.classes.find(x => x.id === id)
   const [open, setOpen] = useState<Unit | null>(null)
   useEffect(() => { window.scrollTo({ top: 0 }) }, [id])
-  if (!c) return <PageShell><div className="py-10 text-center"><h1 className="font-display text-2xl font-extrabold">Golongan tidak ditemukan</h1><a href="#armada" className={`${outline} mt-4`}>Kembali ke armada</a></div></PageShell>
+  if (!c) return <PageShell data={data}><div className="py-10 text-center"><h1 className="font-display text-2xl font-extrabold">Golongan tidak ditemukan</h1><a href="#armada" className={`${outline} mt-4`}>Kembali ke armada</a></div></PageShell>
   const list = data.units.filter(u => u.class_id === c.id)
-  return <PageShell>
+  return <PageShell data={data}>
     <a href="#armada" className="text-sm font-bold text-brand-blue hover:underline">← Semua golongan</a>
     <div className="mt-3"><SectionHeading id="class-title" tag="Golongan armada" title={c.name}><p><b className="text-brand-blue">{c.seats_label}</b>{c.note ? ` · ${c.note}` : ''}</p></SectionHeading></div>
     {list.length === 0 ? <div className="mt-6 rounded-2xl border border-line bg-white p-6"><p className="text-muted">Unit golongan ini belum ditampilkan. Hubungi admin untuk info ketersediaan.</p><a href={`${contact.whatsapp}?text=${encodeURIComponent(`Halo Malika Trans Utama, saya ingin info armada ${c.name}.`)}`} target="_blank" rel="noreferrer" className={`${primary} mt-4`}><Icon name="chat" size={18}/> WhatsApp Admin</a></div> :
@@ -494,7 +497,7 @@ function ArticleCards({ items }: { items: SiteData['articles'] }) {
   </div>
 }
 
-function PageShell({ children }: { children: ReactNode }) {
+function PageShell({ children, data }: { children: ReactNode; data: SiteData }) {
   const home = () => { window.location.hash = '#beranda'; window.scrollTo({ top: 0 }) }
   return <div className="min-h-screen bg-cream text-ink">
     <header className="bg-white"><div className={`${wrap} flex h-[70px] items-center justify-between gap-4`}>
@@ -503,6 +506,7 @@ function PageShell({ children }: { children: ReactNode }) {
     </div></header>
     <main className={`${wrap} py-8 md:py-12`}>{children}</main>
     <footer className="bg-ink py-8 text-white"><div className={`${wrap} text-sm text-[#dce4e9]`}>© {new Date().getFullYear()} Malika Trans Utama · {contact.phone} · <a href="#kontak" className="font-bold underline">Kontak</a></div></footer>
+    <Cs data={data} onPrice={() => { window.location.hash = '#rencana' }} onPlan={() => startPlan('', 'cs-chat')}/>
   </div>
 }
 
@@ -542,7 +546,7 @@ function ArticleView({ slug, data }: { slug: string; data: SiteData }) {
 function InspirationPages({ hash, data }: { hash: string; data: SiteData }) {
   const slug = decodeURIComponent(hash.replace(/^#\/inspirasi\/?/, '').split(/[?#]/)[0])
   useEffect(() => { window.scrollTo({ top: 0 }) }, [slug])
-  return <PageShell>{slug ? <ArticleView slug={slug} data={data}/> : <>
+  return <PageShell data={data}>{slug ? <ArticleView slug={slug} data={data}/> : <>
     <SectionHeading id="semua-artikel" tag="Inspirasi perjalanan" title="Artikel & Tips Perjalanan"><p>Cerita, panduan, dan ide rute untuk rombongan Anda.</p></SectionHeading>
     {data.articles.length ? <ArticleCards items={data.articles}/> : <p className="mt-6 text-muted">Belum ada artikel.</p>}
   </>}</PageShell>
