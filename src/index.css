@@ -45,3 +45,8 @@
     }
   }
 }
+
+@keyframes cs-bob { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-7px) } }
+@keyframes cs-wiggle { 0%, 100% { transform: rotate(0) } 25% { transform: rotate(-6deg) } 75% { transform: rotate(6deg) } }
+@keyframes cs-pop { from { opacity: 0; transform: translateX(10px) scale(.9) } to { opacity: 1; transform: none } }
+@media (prefers-reduced-motion: reduce) { .cs-anim { animation: none !important } }

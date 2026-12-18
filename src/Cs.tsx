@@ -89,6 +89,46 @@ export default function Cs({ data, lift = false, onPrice, onPlan }: { data: Site
   const [typing, setTyping] = useState(false)
   const [msgs, setMsgs] = useState<Msg[]>([{ from: 'bot', text: 'Halo, saya CS Malika (asisten otomatis). Ada yang bisa dibantu soal sewa bus?' }])
   const end = useRef<HTMLDivElement>(null)
+  const floater = useRef<HTMLDivElement>(null)
+  const [bubble, setBubble] = useState(false)
+  const [frame, setFrame] = useState(0)
+  const dismissed = useRef(false)
+  useEffect(() => { for (const n of [1, 2, 3]) new Image().src = `/images/cs-${n}.webp` }, [])
+  // Balon sapaan: muncul sebentar, lalu muncul lagi berkala selama chat tertutup.
+  useEffect(() => {
+    if (open) { setBubble(false); return }
+    let hide = 0
+    const show = () => { if (dismissed.current) return; setBubble(true); hide = window.setTimeout(() => setBubble(false), 7000) }
+    const first = window.setTimeout(show, 1800)
+    const again = window.setInterval(show, 32000)
+    return () => { clearTimeout(first); clearTimeout(hide); clearInterval(again) }
+  }, [open])
+  // Gerakan melambai saat balon tampil.
+  useEffect(() => {
+    if (!bubble) { setFrame(0); return }
+    const t = window.setInterval(() => setFrame(f => (f === 1 ? 0 : 1)), 520)
+    setFrame(1)
+    return () => clearInterval(t)
+  }, [bubble])
+  // Melayang halus mengikuti scroll: tertinggal sedikit lalu kembali pelan.
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    let last = window.scrollY, off = 0, raf = 0
+    const onScroll = () => {
+      const d = window.scrollY - last
+      last = window.scrollY
+      off = Math.max(-46, Math.min(46, off - d * 0.5))
+    }
+    const tick = () => {
+      off *= 0.92
+      if (Math.abs(off) < 0.05) off = 0
+      if (floater.current) floater.current.style.transform = `translate3d(0, ${off.toFixed(2)}px, 0)`
+      raf = requestAnimationFrame(tick)
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    raf = requestAnimationFrame(tick)
+    return () => { window.removeEventListener('scroll', onScroll); cancelAnimationFrame(raf) }
+  }, [])
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [msgs, typing, open])
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
@@ -111,13 +151,24 @@ export default function Cs({ data, lift = false, onPrice, onPlan }: { data: Site
   const pos = lift ? 'bottom-[calc(76px+env(safe-area-inset-bottom))] lg:bottom-6' : 'bottom-5'
 
   return <>
-    {!open && <button onClick={() => setOpen(true)} aria-label="Chat dengan CS Malika" className={`fixed right-4 z-30 flex items-center gap-2 rounded-full bg-white p-1 pr-4 shadow-[0_8px_30px_-6px_#10205a88] ring-1 ring-line hover:ring-brand-blue ${pos}`}>
-      <span className="relative"><Picture src="cs-malika" alt="" fallback="CS" className="size-14 rounded-full bg-[#e9eeff] object-cover object-top"/><span className="absolute right-0.5 bottom-0.5 size-3.5 rounded-full border-2 border-white bg-[#1faa59]"/></span>
-      <span className="text-left leading-tight"><b className="block text-sm font-extrabold">Tanya CS</b><span className="block text-xs text-muted">Online</span></span>
-    </button>}
+    {!open && <div ref={floater} className={`fixed right-4 z-30 will-change-transform ${pos}`}>
+      {bubble && <div className="cs-anim absolute right-[76px] top-1/2 w-max max-w-[62vw] -translate-y-1/2 animate-[cs-pop_.35s_ease-out_both]">
+        <button onClick={() => setOpen(true)} className="relative rounded-2xl rounded-br-sm bg-white px-3.5 py-2 text-left text-sm font-bold text-ink shadow-[0_8px_24px_-6px_#10205a77] ring-1 ring-line">
+          Halo kang, admin disini 👋
+          <span aria-hidden="true" className="absolute top-1/2 -right-1.5 size-3 -translate-y-1/2 rotate-45 bg-white ring-1 ring-line [clip-path:polygon(100%_0,100%_100%,0_0)]"/>
+        </button>
+        <button aria-label="Tutup sapaan" onClick={() => { dismissed.current = true; setBubble(false) }} className="absolute -top-2 -left-2 grid size-6 place-items-center rounded-full bg-ink text-white shadow"><Icon name="close" size={12}/></button>
+      </div>}
+      <button onClick={() => setOpen(true)} aria-label="Chat dengan CS Malika" className="cs-anim relative block animate-[cs-bob_3.6s_ease-in-out_infinite] rounded-full">
+        <span className={`cs-anim relative block size-[68px] overflow-hidden rounded-full bg-[#e9eeff] shadow-[0_10px_28px_-6px_#10205a99] ring-[3px] ring-white ${bubble ? 'animate-[cs-wiggle_1s_ease-in-out_infinite]' : ''}`}>
+          <Picture src={`cs-${frame === 1 ? 2 : 1}`} alt="" fallback="CS" className="size-full scale-[1.12] object-cover object-[50%_18%]"/>
+        </span>
+        <span className="absolute right-0.5 bottom-0.5 size-4 rounded-full border-[3px] border-white bg-[#1faa59]"/>
+      </button>
+    </div>}
     {open && <section aria-label="Chat CS Malika" className={`fixed right-3 left-3 z-30 flex max-h-[min(640px,calc(100dvh-110px))] flex-col overflow-hidden rounded-2xl bg-white shadow-[0_20px_60px_-10px_#10205a99] ring-1 ring-line sm:left-auto sm:w-[380px] ${lift ? 'bottom-[calc(76px+env(safe-area-inset-bottom))] lg:bottom-6' : 'bottom-5'}`}>
       <header className="flex items-center gap-3 bg-[#101d64] px-4 py-3 text-white">
-        <Picture src="cs-malika" alt="" fallback="CS" className="size-11 rounded-full bg-white object-cover object-top"/>
+        <Picture src="cs-3" alt="" fallback="CS" className="size-11 rounded-full bg-[#e9eeff] object-cover object-[50%_18%]"/>
         <div className="min-w-0 flex-1 leading-tight"><b className="block font-display text-base font-extrabold">CS Malika</b><span className="text-xs text-[#c9d4ff]">Asisten otomatis · Malika Trans Utama</span></div>
         <button aria-label="Tutup chat" onClick={() => setOpen(false)} className="grid size-10 place-items-center rounded-full hover:bg-white/15"><Icon name="close"/></button>
       </header>
