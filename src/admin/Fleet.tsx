@@ -42,21 +42,6 @@ function ClassRow({ c, i, count, rows, reload }: { c: FleetClass; i: number; cou
   </div>
 }
 
-function ClassesSection({ classes, reload }: { classes: FleetClass[]; reload: () => Promise<void> }) {
-  async function add() {
-    const sort = classes.reduce((m, c) => Math.max(m, c.sort), 0) + 10
-    const { error } = await supabase.from('fleet_classes').insert({ name: 'Golongan baru', seats_label: '', note: '', sort })
-    if (error) return notify(errText(error), 'err')
-    await reload()
-  }
-  return <>
-    <PageTitle title="Golongan Armada"><button className={btnPrimary} onClick={add}>＋ Tambah golongan</button></PageTitle>
-    <Card><p className="mb-3 text-sm text-muted">Golongan adalah kelompok kendaraan seperti Big Bus, Medium Bus, atau Hiace. Harga diatur per golongan di menu <b>Harga</b>.</p>
-      <div className="space-y-3">{classes.map((c, i) => <ClassRow key={c.id} c={c} i={i} count={classes.length} rows={classes} reload={reload}/>)}</div>
-    </Card>
-  </>
-}
-
 function PendingPhotos({ files, onChange, label }: { files: File[]; onChange: (f: File[]) => void; label: string }) {
   const ref = useRef<HTMLInputElement>(null)
   const urls = useMemo(() => files.map(f => URL.createObjectURL(f)), [files])
@@ -79,17 +64,27 @@ function FeaturePicker({ value, onChange }: { value: string[]; onChange: (v: str
   </div>
 }
 
-function UnitEditor({ unit, classes, onBack, onSaved }: { unit: Unit | null; classes: FleetClass[]; onBack: () => void; onSaved: (id: number) => void }) {
+function UnitEditor({ unit, classes, defaultClass, onBack, onSaved }: { unit: Unit | null; classes: FleetClass[]; defaultClass: number | null; onBack: () => void; onSaved: (id: number) => void }) {
   const [d, setD] = useState({
-    name: unit?.name ?? '', class_id: (unit ? unit.class_id : (classes[0]?.id ?? null)) as number | null,
+    name: unit?.name ?? '', class_id: (unit ? unit.class_id : (defaultClass ?? classes[0]?.id ?? null)) as number | null,
     seats: unit?.seats != null ? String(unit.seats) : '', features: unit?.features ?? [] as string[],
     description: unit?.description ?? '', specs: unit?.specs ?? '', is_featured: unit?.is_featured ?? false, is_active: unit?.is_active ?? true,
   })
   const [specFiles, setSpecFiles] = useState<File[]>([])
   const [unitFiles, setUnitFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
+  const [newCls, setNewCls] = useState(classes.length === 0)
+  const [cn, setCn] = useState({ name: '', seats_label: '' })
   async function save() {
-    const cls = classes.find(c => c.id === d.class_id)
+    let cls = classes.find(c => c.id === d.class_id)
+    if (newCls) {
+      if (!cn.name.trim()) return notify('Isi nama golongan baru.', 'err')
+      const sort = classes.reduce((m, c) => Math.max(m, c.sort), 0) + 10
+      const { data: made, error: ce } = await supabase.from('fleet_classes').insert({ name: cn.name.trim(), seats_label: cn.seats_label.trim(), note: '', sort }).select('*').single()
+      if (ce) return notify(errText(ce), 'err')
+      cls = made as FleetClass
+      d.class_id = cls.id
+    }
     if (!cls) return notify('Pilih golongan dulu.', 'err')
     const seats = d.seats.trim() ? Number(d.seats) : null
     if (seats != null && (!Number.isInteger(seats) || seats < 1 || seats > 100)) return notify('Jumlah seat harus angka 1–100.', 'err')
@@ -129,7 +124,11 @@ function UnitEditor({ unit, classes, onBack, onSaved }: { unit: Unit | null; cla
       <div className="space-y-5">
         <section><h3 className="font-display text-base font-extrabold">1. Golongan</h3>
           <p className="text-sm text-muted">Unit otomatis tampil di halaman golongan yang dipilih.</p>
-          <select className={`${inputCls} mt-2`} aria-label="Golongan" value={d.class_id ?? ''} onChange={e => setD({ ...d, class_id: e.target.value ? Number(e.target.value) : null })}>{classes.map(c => <option key={c.id} value={c.id}>{c.name} · {c.seats_label}</option>)}</select>
+          <select className={`${inputCls} mt-2`} aria-label="Golongan" value={newCls ? 'new' : (d.class_id ?? '')} onChange={e => { if (e.target.value === 'new') setNewCls(true); else { setNewCls(false); setD({ ...d, class_id: e.target.value ? Number(e.target.value) : null }) } }}>{classes.map(c => <option key={c.id} value={c.id}>{c.name} · {c.seats_label}</option>)}<option value="new">＋ Golongan baru…</option></select>
+          {newCls && <div className="mt-3 grid gap-3 rounded-xl bg-cream p-3 sm:grid-cols-2">
+            <Label text="Nama golongan baru" hint="(mis. Bus Mini)"><input className={inputCls} value={cn.name} maxLength={80} onChange={e => setCn({ ...cn, name: e.target.value })}/></Label>
+            <Label text="Keterangan kursi" hint="(mis. 20 kursi)"><input className={inputCls} value={cn.seats_label} maxLength={80} onChange={e => setCn({ ...cn, seats_label: e.target.value })}/></Label>
+          </div>}
         </section>
         <section><h3 className="font-display text-base font-extrabold">2. Nama & seat</h3>
           <div className="mt-2 grid gap-3 sm:grid-cols-2">
@@ -167,10 +166,13 @@ function UnitEditor({ unit, classes, onBack, onSaved }: { unit: Unit | null; cla
   </>
 }
 
-function UnitsSection({ classes }: { classes: FleetClass[] }) {
+export default function Fleet() {
+  const classes = useTable<FleetClass>('fleet_classes')
   const units = useTable<Unit>('units')
   const photos = useTable<Photo>('photos')
   const [editing, setEditing] = useState<number | 'new' | null>(null)
+  const [defaultClass, setDefaultClass] = useState<number | null>(null)
+  const [openClass, setOpenClass] = useState<number | null>(null)
 
   async function remove(u: Unit) {
     if (!confirm(`Hapus unit "${u.name}" beserta semua fotonya?`)) return
@@ -181,46 +183,65 @@ function UnitsSection({ classes }: { classes: FleetClass[] }) {
     await units.reload()
     await photos.reload()
   }
-  async function move(i: number, dir: number) {
-    try { await reorder('units', units.rows, i, i + dir); await units.reload() } catch (e) { notify(errText(e), 'err') }
+  async function move(u: Unit, dir: number) {
+    const group = units.rows.filter(x => x.class_id === u.class_id)
+    const i = group.findIndex(x => x.id === u.id)
+    try { await reorder('units', group, i, i + dir); await units.reload() } catch (e) { notify(errText(e), 'err') }
   }
+  async function addClass() {
+    const sort = classes.rows.reduce((m, c) => Math.max(m, c.sort), 0) + 10
+    const { data, error } = await supabase.from('fleet_classes').insert({ name: 'Golongan baru', seats_label: '', note: '', sort }).select('id').single()
+    if (error) return notify(errText(error), 'err')
+    await classes.reload()
+    setOpenClass((data as { id: number }).id)
+  }
+  async function reloadAll() { await classes.reload(); await units.reload() }
 
   if (editing !== null) {
     const u = editing === 'new' ? null : units.rows.find(x => x.id === editing) ?? null
-    return <UnitEditor key={String(editing)} unit={u} classes={classes} onBack={() => { setEditing(null); void units.reload(); void photos.reload() }} onSaved={async id => { await units.reload(); await photos.reload(); if (editing === 'new') setEditing(null); else setEditing(id) }}/>
+    return <UnitEditor key={String(editing)} unit={u} classes={classes.rows} defaultClass={defaultClass} onBack={() => { setEditing(null); void reloadAll(); void photos.reload() }} onSaved={async id => { await reloadAll(); await photos.reload(); if (editing === 'new') setEditing(null); else setEditing(id) }}/>
   }
-  return <>
-    <PageTitle title="Unit Armada"><button className={btnPrimary} onClick={() => setEditing('new')}>＋ Tambah unit</button></PageTitle>
-    {units.loading ? <p className="text-muted">Memuat…</p> : units.rows.length === 0 ? <Card><p className="text-muted">Belum ada unit.</p></Card> : <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-      {units.rows.map((u, i) => {
-        const own = photos.rows.filter(p => p.unit_id === u.id).sort((a, b) => a.sort - b.sort)
-        const cover = own.find(p => p.kind === 'unit') ?? own.find(p => p.kind === 'spec')
-        const c = classes.find(x => x.id === u.class_id)
-        return <div key={u.id} className="flex flex-col overflow-hidden rounded-2xl border border-line bg-white">
-          {cover ? <img src={cover.url} alt="" className="aspect-[1.4] w-full bg-[#e9eeff] object-contain p-1.5"/> : <div className="grid aspect-[1.4] w-full place-items-center bg-cream text-xs text-muted">Tanpa foto</div>}
-          <div className="flex flex-1 flex-col p-3">
-            <p className="font-display text-base font-extrabold leading-tight">{u.name}</p>
-            <p className="mt-1 flex-1 text-sm text-muted">{c ? `${c.name} · ${u.seats ? `${u.seats} kursi` : c.seats_label}` : 'Tanpa golongan'}{u.is_featured && ' · Unggulan'}{!u.is_active && ' · Disembunyikan'}</p>
-            <div className="mt-3 grid grid-cols-2 gap-1.5">
-              <button className={btnPrimary} onClick={() => setEditing(u.id)}>Ubah</button>
-              <button className={btnDanger} onClick={() => remove(u)}>Hapus</button>
-              <button className={btnCls} disabled={i === 0} onClick={() => move(i, -1)} aria-label="Naikkan">↑</button>
-              <button className={btnCls} disabled={i === units.rows.length - 1} onClick={() => move(i, 1)} aria-label="Turunkan">↓</button>
-            </div>
-          </div>
-        </div>
-      })}
-    </div>}
-  </>
-}
 
-export default function Fleet() {
-  const classes = useTable<FleetClass>('fleet_classes')
-  const [mode, setMode] = useState<'unit' | 'golongan'>('unit')
+  const groups: { cls: FleetClass | null; list: Unit[] }[] = classes.rows.map(c => ({ cls: c, list: units.rows.filter(u => u.class_id === c.id) }))
+  const loose = units.rows.filter(u => !classes.rows.some(c => c.id === u.class_id))
+  if (loose.length) groups.push({ cls: null, list: loose })
+
   return <>
-    <div className="mb-5 inline-flex rounded-xl border border-line bg-white p-1">
-      {(['unit', 'golongan'] as const).map(m => <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)} className={`min-h-10 rounded-lg px-4 text-sm font-bold ${mode === m ? 'bg-brand-blue text-white' : 'text-muted hover:text-ink'}`}>{m === 'unit' ? 'Unit & Foto' : 'Golongan'}</button>)}
-    </div>
-    {mode === 'unit' ? <UnitsSection classes={classes.rows}/> : <ClassesSection classes={classes.rows} reload={classes.reload}/>}
+    <PageTitle title="Armada">
+      <button className={btnCls} onClick={addClass}>＋ Golongan baru</button>
+      <button className={btnPrimary} onClick={() => { setDefaultClass(null); setEditing('new') }}>＋ Tambah unit</button>
+    </PageTitle>
+    <p className="mb-4 text-sm text-muted">Unit dikelompokkan per golongan. Unit baru otomatis masuk ke halaman golongannya di website. Harga diatur di menu <b>Harga</b>.</p>
+    {classes.loading || units.loading ? <p className="text-muted">Memuat…</p> : <div className="space-y-6">
+      {groups.map(({ cls, list }) => <section key={cls?.id ?? 'none'}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div><h3 className="font-display text-xl font-extrabold leading-tight">{cls ? cls.name : 'Tanpa golongan'}{cls && !cls.is_active && <span className="ml-2 text-sm font-bold text-muted">(disembunyikan)</span>}</h3>{cls && <p className="text-sm text-muted">{cls.seats_label} · {list.length} unit</p>}</div>
+          {cls && <div className="flex gap-2">
+            <button className={btnCls} onClick={() => setOpenClass(openClass === cls.id ? null : cls.id)}>{openClass === cls.id ? 'Tutup' : 'Ubah golongan'}</button>
+            <button className={btnPrimary} onClick={() => { setDefaultClass(cls.id); setEditing('new') }}>＋ Unit</button>
+          </div>}
+        </div>
+        {cls && openClass === cls.id && <div className="mt-3"><ClassRow c={cls} i={classes.rows.findIndex(x => x.id === cls.id)} count={classes.rows.length} rows={classes.rows} reload={reloadAll}/></div>}
+        {list.length === 0 ? <p className="mt-3 rounded-xl border border-dashed border-line p-4 text-sm text-muted">Belum ada unit di golongan ini.</p> : <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-3">
+          {list.map((u, i) => {
+            const own = photos.rows.filter(p => p.unit_id === u.id).sort((a, b) => a.sort - b.sort)
+            const cover = own.find(p => p.kind === 'unit') ?? own.find(p => p.kind === 'spec')
+            return <div key={u.id} className="flex flex-col overflow-hidden rounded-2xl border border-line bg-white">
+              {cover ? <img src={cover.url} alt="" className="aspect-[1.4] w-full bg-[#e9eeff] object-contain p-1.5"/> : <div className="grid aspect-[1.4] w-full place-items-center bg-cream text-xs text-muted">Tanpa foto</div>}
+              <div className="flex flex-1 flex-col p-3">
+                <p className="font-display text-base font-extrabold leading-tight">{u.name}</p>
+                <p className="mt-1 flex-1 text-sm text-muted">{u.seats ? `${u.seats} kursi` : cls?.seats_label ?? ''}{u.is_featured && ' · Unggulan'}{!u.is_active && ' · Disembunyikan'}</p>
+                <div className="mt-3 grid grid-cols-2 gap-1.5">
+                  <button className={btnPrimary} onClick={() => setEditing(u.id)}>Ubah</button>
+                  <button className={btnDanger} onClick={() => remove(u)}>Hapus</button>
+                  <button className={btnCls} disabled={i === 0} onClick={() => move(u, -1)} aria-label="Naikkan">↑</button>
+                  <button className={btnCls} disabled={i === list.length - 1} onClick={() => move(u, 1)} aria-label="Turunkan">↓</button>
+                </div>
+              </div>
+            </div>
+          })}
+        </div>}
+      </section>)}
+    </div>}
   </>
 }
