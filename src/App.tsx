@@ -35,7 +35,7 @@ const facilities = [
   { icon: 'bus', title: 'Fasilitas per Unit', detail: 'Toilet dan area merokok tersedia pada konfigurasi Big Bus tertentu.' },
 ] as const
 const benefits = [
-  { icon: 'bus', title: 'Jetbus 5', detail: 'Armada Malika Wisata' },
+  { icon: 'bus', title: 'Armada Lengkap', detail: 'Unit bervariasi, sesuai kebutuhan rombongan' },
   { icon: 'users', title: 'Sewa Rombongan', detail: 'Wisata, study tour, dan gathering' },
   { icon: 'pin', title: 'Rute Pilihanmu', detail: 'Tentukan titik jemput dan tujuan' },
   { icon: 'calendar', title: 'Jadwal Fleksibel', detail: 'Rencanakan tanggal berangkat' },

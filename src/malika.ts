@@ -3,7 +3,7 @@ export const contact = {
   whatsapp: 'https://wa.me/6281211120080',
   phone: '0812 1112 0080',
   tel: '+6281211120080',
-  email: 'malikawisatatrans@gmail.com',
+  email: 'malikatrans23@gmail.com',
   garage: 'Jl. Sangego Bayur, RT.002/RW.004, Koang Jaya, Kec. Karawaci, Kota Tangerang, Banten 15112',
   office: 'Jl. Sanggego Raya, Komplek PU Pengairan, RT.03/RW.004, Koang Jaya, Kec. Karawaci, Kota Tangerang, Banten 15112',
   maps: 'https://www.google.com/maps/search/?api=1&query=-6.16405%2C106.627708',
