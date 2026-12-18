@@ -4,7 +4,9 @@ import { supabase } from '../lib/supabase'
 import { useHash } from '../lib/route'
 import { Brand } from '../ui'
 import { Card, Label, Toaster, btnCls, btnPrimary, errText, inputCls } from './ui'
+import Overview from './Overview'
 import Bookings from './Bookings'
+import { NO_TRACK } from '../lib/track'
 import Fleet from './Fleet'
 import Gallery from './Gallery'
 import Rates from './Rates'
@@ -13,6 +15,7 @@ import Articles from './Articles'
 import Account from './Account'
 
 const tabs = [
+  { id: 'ringkasan', label: 'Ringkasan' },
   { id: 'pesanan', label: 'Pesanan Masuk' },
   { id: 'armada', label: 'Armada' },
   { id: 'galeri', label: 'Galeri' },
@@ -54,7 +57,7 @@ export default function Admin() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
   const [isAdmin, setIsAdmin] = useState<boolean | undefined>(undefined)
   const [newCount, setNewCount] = useState(0)
-  const tab = tabs.find(t => hash.startsWith(`#/admin/${t.id}`))?.id ?? 'pesanan'
+  const tab = tabs.find(t => hash.startsWith(`#/admin/${t.id}`))?.id ?? 'ringkasan'
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session))
@@ -67,6 +70,10 @@ export default function Admin() {
     if (!session) return
     supabase.from('admins').select('user_id').eq('user_id', session.user.id).maybeSingle().then(({ data }) => setIsAdmin(!!data), () => setIsAdmin(false))
   }, [session?.user.id])
+
+  useEffect(() => {
+    if (isAdmin) try { localStorage.setItem(NO_TRACK, '1') } catch { /* abaikan */ }
+  }, [isAdmin])
 
   useEffect(() => {
     if (!isAdmin) return
@@ -94,6 +101,7 @@ export default function Admin() {
       </div>
     </nav>
     <main className="mx-auto max-w-5xl px-4 py-6">
+      {tab === 'ringkasan' && <Overview/>}
       {tab === 'pesanan' && <Bookings onChange={setNewCount}/>}
       {tab === 'armada' && <Fleet/>}
       {tab === 'galeri' && <Gallery/>}

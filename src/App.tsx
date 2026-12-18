@@ -8,6 +8,7 @@ import { FEATURES, featureLabel, fetchArticle, priceOf, useSiteData } from './li
 import type { Article, FleetClass, SiteData, Unit } from './lib/site'
 import { Markdown } from './lib/markdown'
 import Cs from './Cs'
+import { trackView } from './lib/track'
 import { PLAN_KEY, startPlan, useHash } from './lib/route'
 
 const Admin = lazy(() => import('./admin/Admin'))
@@ -555,6 +556,7 @@ function InspirationPages({ hash, data }: { hash: string; data: SiteData }) {
 export default function App() {
   const hash = useHash()
   const data = useSiteData()
+  useEffect(() => { trackView(hash) }, [hash.startsWith('#/') ? hash : ''])
   if (hash.startsWith('#/admin')) return <Suspense fallback={<p className="p-8 text-center">Memuat dashboard…</p>}><Admin/></Suspense>
   if (hash.startsWith('#/inspirasi')) return <InspirationPages hash={hash} data={data}/>
   if (hash.startsWith('#/armada/')) return <ClassPage id={Number(hash.slice(9).split(/[?#/]/)[0])} data={data}/>
