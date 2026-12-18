@@ -219,7 +219,7 @@ function Home({ data }: { data: SiteData }) {
             const cover = photosOf(u.id, 'unit')[0]
             const c = classes.find(x => x.id === u.class_id)
             return <article key={u.id} className="mt-6 grid overflow-hidden rounded-2xl border border-line bg-cream md:grid-cols-[1.15fr_1fr]">
-              {cover ? <Picture src={cover.url} alt={cover.caption || u.name} className="aspect-[1.94] w-full object-cover"/> : <div className="aspect-[1.94] w-full bg-[#e9eeff]"/>}
+              {cover ? <Picture src={cover.url} alt={cover.caption || u.name} className="aspect-[1.94] w-full bg-[#e9eeff] object-contain p-2"/> : <div className="aspect-[1.94] w-full bg-[#e9eeff]"/>}
               <div className="flex flex-col items-start justify-center px-5 py-6 md:px-8">
                 <h3 className="font-display text-2xl font-extrabold">{u.name}</h3>
                 {c && <p className="mt-1 text-sm font-bold text-brand-blue">{c.name} · {c.seats_label}</p>}
@@ -238,7 +238,7 @@ function Home({ data }: { data: SiteData }) {
               const list = units.filter(u => u.class_id === c.id)
               const cover = coverOf(data, list[0])
               return <a key={c.id} href={`#/armada/${c.id}`} className="group flex flex-col overflow-hidden rounded-xl border border-line bg-white hover:border-brand-blue">
-                {cover ? <Picture src={cover.url} alt="" loading="lazy" className="aspect-[1.9] w-full object-cover"/> : <div className="grid aspect-[1.9] w-full place-items-center bg-[#e9eeff] text-brand-blue"><Icon name="bus" size={40}/></div>}
+                {cover ? <Picture src={cover.url} alt="" loading="lazy" className={`aspect-[1.9] w-full bg-[#e9eeff] ${cover.kind === 'unit' ? 'object-contain p-3' : 'object-cover'}`}/> : <div className="grid aspect-[1.9] w-full place-items-center bg-[#e9eeff] text-brand-blue"><Icon name="bus" size={40}/></div>}
                 <div className="flex flex-1 flex-col p-4">
                   <h3 className="font-display text-lg font-extrabold">{c.name}</h3>
                   <p className="mt-1 text-sm font-bold text-brand-blue">{c.seats_label}</p>
@@ -434,7 +434,7 @@ function UnitDetail({ unit, data, onClose, onOrder }: { unit: Unit; data: SiteDa
     </div>
     {features.length > 0 && <ul className="mt-3 flex flex-wrap gap-2" aria-label="Fasilitas unit">{features.map(k => <li key={k} className="inline-flex items-center gap-1.5 rounded-full bg-[#ecf0ff] px-3 py-1 text-sm font-bold text-brand-blue"><Icon name="shield" size={15}/>{featureLabel(k)}</li>)}</ul>}
     {unit.description && <p className="mt-3 text-base leading-relaxed text-muted">{unit.description}</p>}
-    {unitPhotos.length > 0 && <div className="mt-4 grid gap-3 sm:grid-cols-2">{unitPhotos.map(p => <figure key={p.id}><Picture src={p.url} alt={p.caption || unit.name} loading="lazy" className="aspect-[1.6] w-full rounded-xl bg-cream object-cover"/>{p.caption && <figcaption className="mt-1 text-sm text-muted">{p.caption}</figcaption>}</figure>)}</div>}
+    {unitPhotos.length > 0 && <div className="mt-4 grid gap-3 sm:grid-cols-2">{unitPhotos.map(p => <figure key={p.id}><Picture src={p.url} alt={p.caption || unit.name} loading="lazy" className="aspect-[1.6] w-full rounded-xl bg-[#e9eeff] object-contain p-2"/>{p.caption && <figcaption className="mt-1 text-sm text-muted">{p.caption}</figcaption>}</figure>)}</div>}
     {(unit.specs.trim() || specPhotos.length > 0) && <div className="mt-5">
       <h3 className="font-display text-lg font-extrabold">Spesifikasi</h3>
       {unit.specs.trim() && <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-muted">{unit.specs}</p>}
@@ -467,7 +467,7 @@ function ClassPage({ id, data }: { id: number; data: SiteData }) {
         const cover = coverOf(data, u)
         const features = (u.features ?? []).filter(k => FEATURES.some(f => f.key === k))
         return <button key={u.id} onClick={() => setOpen(u)} className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-white text-left hover:border-brand-blue">
-          {cover ? <Picture src={cover.url} alt={cover.caption || u.name} loading="lazy" className="aspect-[1.6] w-full object-cover"/> : <div className="grid aspect-[1.6] w-full place-items-center bg-[#e9eeff] text-brand-blue"><Icon name="bus" size={44}/></div>}
+          {cover ? <Picture src={cover.url} alt={cover.caption || u.name} loading="lazy" className={`aspect-[1.6] w-full bg-[#e9eeff] ${cover.kind === 'unit' ? 'object-contain p-3' : 'object-cover'}`}/> : <div className="grid aspect-[1.6] w-full place-items-center bg-[#e9eeff] text-brand-blue"><Icon name="bus" size={44}/></div>}
           <div className="flex flex-1 flex-col p-4">
             <h3 className="font-display text-lg font-extrabold">{u.name}</h3>
             <p className="mt-0.5 text-sm font-bold text-brand-blue">{u.seats ? `${u.seats} kursi` : c.seats_label}</p>

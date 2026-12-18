@@ -86,6 +86,7 @@ function UnitEditor({ unit, classes, onBack, onSaved }: { unit: Unit | null; cla
     description: unit?.description ?? '', specs: unit?.specs ?? '', is_featured: unit?.is_featured ?? false, is_active: unit?.is_active ?? true,
   })
   const [specFiles, setSpecFiles] = useState<File[]>([])
+  const [unitFiles, setUnitFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
   async function save() {
     const cls = classes.find(c => c.id === d.class_id)
@@ -108,10 +109,12 @@ function UnitEditor({ unit, classes, onBack, onSaved }: { unit: Unit | null; cla
       if (error) { setBusy(false); return notify(errText(error), 'err') }
       const id = (data as { id: number }).id
       let failed = 0
-      for (let i = 0; i < specFiles.length; i++) {
+      const jobs = [...unitFiles.map(f => ['unit', f] as const), ...specFiles.map(f => ['spec', f] as const)]
+      for (let i = 0; i < jobs.length; i++) {
+        const [kind, file] = jobs[i]
         try {
-          const r = await uploadImage(specFiles[i], `unit-${id}`)
-          const { error: pe } = await supabase.from('photos').insert({ unit_id: id, kind: 'spec', url: r.url, storage_path: r.path, caption: '', in_gallery: false, sort: (i + 1) * 10 })
+          const r = await uploadImage(file, `unit-${id}`)
+          const { error: pe } = await supabase.from('photos').insert({ unit_id: id, kind, url: r.url, storage_path: r.path, caption: '', in_gallery: false, sort: (i + 1) * 10 })
           if (pe) { await removeImage(r.path); throw pe }
         } catch (e) { failed += 1; notify(errText(e), 'err') }
       }
@@ -134,11 +137,15 @@ function UnitEditor({ unit, classes, onBack, onSaved }: { unit: Unit | null; cla
             <Label text="Jumlah seat"><input className={inputCls} inputMode="numeric" value={d.seats} placeholder="mis. 59" maxLength={3} onChange={e => setD({ ...d, seats: e.target.value.replace(/\D/g, '') })}/></Label>
           </div>
         </section>
-        {unit ? null : <section><h3 className="font-display text-base font-extrabold">3. Foto spesifikasi</h3>
+        {unit ? null : <section><h3 className="font-display text-base font-extrabold">3. Foto unit</h3>
+          <p className="mb-2 text-sm text-muted">Foto bus tampak luar. PNG transparan (tanpa latar) boleh. Foto pertama jadi sampul di halaman golongan.</p>
+          <PendingPhotos files={unitFiles} onChange={setUnitFiles} label="Pilih foto unit"/>
+        </section>}
+        {unit ? null : <section><h3 className="font-display text-base font-extrabold">4. Foto spesifikasi</h3>
           <p className="mb-2 text-sm text-muted">Foto interior, kursi, atau spesifikasi unit. Boleh banyak. Foto diperkecil otomatis.</p>
           <PendingPhotos files={specFiles} onChange={setSpecFiles} label="Pilih foto spesifikasi"/>
         </section>}
-        <section><h3 className="font-display text-base font-extrabold">{unit ? '3' : '4'}. Fitur bus</h3>
+        <section><h3 className="font-display text-base font-extrabold">{unit ? '3' : '5'}. Fitur bus</h3>
           <FeaturePicker value={d.features} onChange={features => setD({ ...d, features })}/>
         </section>
         <details className="rounded-xl border border-line px-3" open={!!unit}>
@@ -153,8 +160,8 @@ function UnitEditor({ unit, classes, onBack, onSaved }: { unit: Unit | null; cla
       </div>
       <div className="mt-5"><button className={btnPrimary} disabled={busy} onClick={save}>{busy ? 'Menyimpan…' : unit ? 'Simpan perubahan' : 'Simpan unit'}</button></div>
       {unit && <>
+        <PhotoManager unitId={unit.id} kind="unit" title="Foto unit (tampak bus)" hint="PNG transparan boleh. Foto pertama jadi sampul di halaman golongan." showGalleryToggle/>
         <PhotoManager unitId={unit.id} kind="spec" title="Foto spesifikasi" hint="Tampil di popup unit pada halaman golongan." showGalleryToggle={false}/>
-        <PhotoManager unitId={unit.id} kind="unit" title="Foto unit (tampak bus)" hint="Opsional. Foto pertama jadi foto sampul; jika kosong dipakai foto spesifikasi pertama." showGalleryToggle/>
       </>}
     </Card>
   </>
