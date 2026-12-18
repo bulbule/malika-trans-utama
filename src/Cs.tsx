@@ -19,7 +19,12 @@ export function answer(raw: string, data: SiteData): Msg {
   const priced = data.classes.filter(c => data.rates.some(r => r.class_id === c.id))
   const n = Number((t.match(/(\d{1,3})\s*(orang|org|penumpang|peserta|kursi|seat|pax)/) ?? [])[1])
 
-  if (/^(hai|halo|hallo|hi|assalam|selamat|permisi|p$)/.test(t.trim())) return { from: 'bot', text: 'Halo! Saya asisten otomatis Malika Trans Utama. Mau tanya harga sewa, pilihan armada, fasilitas, atau cara pesan?' }
+  const menuHint = 'Ada yang bisa dibantu? Bisa tanya harga sewa, pilihan armada, fasilitas, atau cara pesan.'
+  if (/(assalam|asalam|aslm|salam sejahtera)/.test(t)) return { from: 'bot', text: `Wa'alaikumussalam warahmatullahi wabarakatuh. Saya CS Malika Trans Utama (asisten otomatis). ${menuHint}` }
+  if (/(siapa (kamu|anda|ini|nama)|kamu siapa|anda siapa|ini siapa|nama (kamu|anda|mu)|bot|robot|manusia|orang asli|admin asli|\bai\b)/.test(t)) return { from: 'bot', text: 'Saya CS Malika, asisten otomatis di website Malika Trans Utama. Saya bisa jawab soal harga, armada, fasilitas, dan cara pesan. Kalau mau bicara dengan admin (manusia), lanjutkan lewat WhatsApp ya.', actions: [waAct] }
+  const sel = t.match(/selamat\s+(pagi|siang|sore|malam)/)
+  if (sel) return { from: 'bot', text: `Selamat ${sel[1]}! Saya CS Malika Trans Utama (asisten otomatis). ${menuHint}` }
+  if (/^(hai|halo|hallo|hi|hello|hey|permisi|test|tes|p|ping)\b/.test(t.trim()) || /^(hai|halo|hallo)/.test(t.trim())) return { from: 'bot', text: `Halo kak! Saya CS Malika Trans Utama (asisten otomatis). ${menuHint}` }
 
   if (n && has(t, 'orang', 'org', 'penumpang', 'peserta', 'pax', 'kursi', 'seat', 'muat', 'cukup', 'bus apa', 'armada apa')) {
     const sorted = [...data.classes].sort((a, b) => maxSeat(a.seats_label) - maxSeat(b.seats_label))
@@ -152,10 +157,10 @@ export default function Cs({ data, lift = false, onPrice, onPlan }: { data: Site
 
   return <>
     {!open && <div ref={floater} className={`fixed right-4 z-30 will-change-transform ${pos}`}>
-      {bubble && <div className="cs-anim absolute right-[76px] top-1/2 w-max max-w-[62vw] -translate-y-1/2 animate-[cs-pop_.35s_ease-out_both]">
-        <button onClick={() => setOpen(true)} className="relative rounded-2xl rounded-br-sm bg-white px-3.5 py-2 text-left text-sm font-bold text-ink shadow-[0_8px_24px_-6px_#10205a77] ring-1 ring-line">
+      {bubble && <div className="cs-anim absolute right-0 bottom-full mb-3 w-max max-w-[72vw] animate-[cs-pop_.35s_ease-out_both]">
+        <button onClick={() => setOpen(true)} className="relative rounded-2xl bg-white px-3.5 py-2 text-left text-sm font-bold text-ink shadow-[0_8px_24px_-6px_#10205a77] ring-1 ring-line">
           Halo kang, admin disini 👋
-          <span aria-hidden="true" className="absolute top-1/2 -right-1.5 size-3 -translate-y-1/2 rotate-45 bg-white ring-1 ring-line [clip-path:polygon(100%_0,100%_100%,0_0)]"/>
+          <span aria-hidden="true" className="absolute -bottom-1.5 right-6 size-3 rotate-45 border-r border-b border-line bg-white"/>
         </button>
         <button aria-label="Tutup sapaan" onClick={() => { dismissed.current = true; setBubble(false) }} className="absolute -top-2 -left-2 grid size-6 place-items-center rounded-full bg-ink text-white shadow"><Icon name="close" size={12}/></button>
       </div>}
