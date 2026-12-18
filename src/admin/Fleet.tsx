@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { FEATURES } from '../lib/site'
 import type { FleetClass, Photo, Unit } from '../lib/site'
+import { uploadImage } from '../lib/images'
 import { Card, Check, Label, PageTitle, btnCls, btnDanger, btnPrimary, errText, inputCls, notify, removeImage, reorder, useTable } from './ui'
 import PhotoManager from './PhotoManager'
 
@@ -55,13 +57,44 @@ function ClassesSection({ classes, reload }: { classes: FleetClass[]; reload: ()
   </>
 }
 
+function PendingPhotos({ files, onChange, label }: { files: File[]; onChange: (f: File[]) => void; label: string }) {
+  const ref = useRef<HTMLInputElement>(null)
+  const urls = useMemo(() => files.map(f => URL.createObjectURL(f)), [files])
+  useEffect(() => () => urls.forEach(u => URL.revokeObjectURL(u)), [urls])
+  return <div>
+    <input ref={ref} type="file" accept="image/*" multiple className="hidden" onChange={e => { onChange([...files, ...Array.from(e.target.files ?? [])]); if (ref.current) ref.current.value = '' }}/>
+    <button type="button" className={btnCls} onClick={() => ref.current?.click()}>＋ {label}</button>
+    {files.length > 0 && <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+      {files.map((f, i) => <div key={i} className="overflow-hidden rounded-xl border border-line bg-cream">
+        <img src={urls[i]} alt="" className="aspect-[1.5] w-full bg-white object-cover"/>
+        <div className="p-2"><button type="button" className={btnDanger} onClick={() => onChange(files.filter((_, x) => x !== i))}>Buang</button></div>
+      </div>)}
+    </div>}
+  </div>
+}
+
+function FeaturePicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  return <div className="flex flex-wrap gap-x-5">
+    {FEATURES.map(f => <Check key={f.key} checked={value.includes(f.key)} onChange={on => onChange(on ? [...value, f.key] : value.filter(k => k !== f.key))} label={f.label}/>)}
+  </div>
+}
+
 function UnitEditor({ unit, classes, onBack, onSaved }: { unit: Unit | null; classes: FleetClass[]; onBack: () => void; onSaved: (id: number) => void }) {
-  const [d, setD] = useState({ name: unit?.name ?? '', class_id: (unit ? unit.class_id : (classes[0]?.id ?? null)) as number | null, description: unit?.description ?? '', specs: unit?.specs ?? '', is_featured: unit?.is_featured ?? false, is_active: unit?.is_active ?? true })
+  const [d, setD] = useState({
+    name: unit?.name ?? '', class_id: (unit ? unit.class_id : (classes[0]?.id ?? null)) as number | null,
+    seats: unit?.seats != null ? String(unit.seats) : '', features: unit?.features ?? [] as string[],
+    description: unit?.description ?? '', specs: unit?.specs ?? '', is_featured: unit?.is_featured ?? false, is_active: unit?.is_active ?? true,
+  })
+  const [specFiles, setSpecFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
   async function save() {
-    if (!d.name.trim()) return notify('Nama unit wajib diisi.', 'err')
+    const cls = classes.find(c => c.id === d.class_id)
+    if (!cls) return notify('Pilih golongan dulu.', 'err')
+    const seats = d.seats.trim() ? Number(d.seats) : null
+    if (seats != null && (!Number.isInteger(seats) || seats < 1 || seats > 100)) return notify('Jumlah seat harus angka 1–100.', 'err')
+    const name = d.name.trim() || `${cls.name}${seats ? ` ${seats} Kursi` : ''}`
     setBusy(true)
-    const values = { ...d, name: d.name.trim() }
+    const values = { name, class_id: d.class_id, seats, features: d.features, description: d.description, specs: d.specs, is_featured: d.is_featured, is_active: d.is_active }
     if (unit) {
       const { error } = await supabase.from('units').update(values).eq('id', unit.id)
       setBusy(false)
@@ -72,30 +105,57 @@ function UnitEditor({ unit, classes, onBack, onSaved }: { unit: Unit | null; cla
       const { data: last } = await supabase.from('units').select('sort').order('sort', { ascending: false }).limit(1)
       const sort = ((last?.[0] as { sort: number } | undefined)?.sort ?? 0) + 10
       const { data, error } = await supabase.from('units').insert({ ...values, sort }).select('id').single()
+      if (error) { setBusy(false); return notify(errText(error), 'err') }
+      const id = (data as { id: number }).id
+      let failed = 0
+      for (let i = 0; i < specFiles.length; i++) {
+        try {
+          const r = await uploadImage(specFiles[i], `unit-${id}`)
+          const { error: pe } = await supabase.from('photos').insert({ unit_id: id, kind: 'spec', url: r.url, storage_path: r.path, caption: '', in_gallery: false, sort: (i + 1) * 10 })
+          if (pe) { await removeImage(r.path); throw pe }
+        } catch (e) { failed += 1; notify(errText(e), 'err') }
+      }
       setBusy(false)
-      if (error) return notify(errText(error), 'err')
-      notify('Unit dibuat. Sekarang tambahkan foto.')
-      onSaved((data as { id: number }).id)
+      notify(failed ? `Unit dibuat, ${failed} foto gagal diunggah. Tambahkan lagi di halaman ubah.` : `Unit dibuat dan otomatis masuk ke golongan ${cls.name}.`, failed ? 'err' : 'ok')
+      onSaved(id)
     }
   }
   return <>
-    <PageTitle title={unit ? 'Ubah Unit' : 'Unit Baru'}><button className={btnCls} onClick={onBack}>← Kembali ke daftar</button></PageTitle>
+    <PageTitle title={unit ? 'Ubah Unit' : 'Tambah Unit'}><button className={btnCls} onClick={onBack}>← Kembali ke daftar</button></PageTitle>
     <Card>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Label text="Nama unit" hint="(mis. Jetbus 5 · Ali Bin Abi Thalib)"><input className={inputCls} value={d.name} maxLength={120} onChange={e => setD({ ...d, name: e.target.value })}/></Label>
-        <Label text="Golongan"><select className={inputCls} value={d.class_id ?? ''} onChange={e => setD({ ...d, class_id: e.target.value ? Number(e.target.value) : null })}><option value="">Tanpa golongan</option>{classes.map(c => <option key={c.id} value={c.id}>{c.name} · {c.seats_label}</option>)}</select></Label>
+      <div className="space-y-5">
+        <section><h3 className="font-display text-base font-extrabold">1. Golongan</h3>
+          <p className="text-sm text-muted">Unit otomatis tampil di halaman golongan yang dipilih.</p>
+          <select className={`${inputCls} mt-2`} aria-label="Golongan" value={d.class_id ?? ''} onChange={e => setD({ ...d, class_id: e.target.value ? Number(e.target.value) : null })}>{classes.map(c => <option key={c.id} value={c.id}>{c.name} · {c.seats_label}</option>)}</select>
+        </section>
+        <section><h3 className="font-display text-base font-extrabold">2. Nama & seat</h3>
+          <div className="mt-2 grid gap-3 sm:grid-cols-2">
+            <Label text="Nama unit" hint="(boleh dikosongkan; mis. Jetbus 5 · Ali Bin Abi Thalib)"><input className={inputCls} value={d.name} maxLength={120} onChange={e => setD({ ...d, name: e.target.value })}/></Label>
+            <Label text="Jumlah seat"><input className={inputCls} inputMode="numeric" value={d.seats} placeholder="mis. 59" maxLength={3} onChange={e => setD({ ...d, seats: e.target.value.replace(/\D/g, '') })}/></Label>
+          </div>
+        </section>
+        {unit ? null : <section><h3 className="font-display text-base font-extrabold">3. Foto spesifikasi</h3>
+          <p className="mb-2 text-sm text-muted">Foto interior, kursi, atau spesifikasi unit. Boleh banyak. Foto diperkecil otomatis.</p>
+          <PendingPhotos files={specFiles} onChange={setSpecFiles} label="Pilih foto spesifikasi"/>
+        </section>}
+        <section><h3 className="font-display text-base font-extrabold">{unit ? '3' : '4'}. Fitur bus</h3>
+          <FeaturePicker value={d.features} onChange={features => setD({ ...d, features })}/>
+        </section>
+        <details className="rounded-xl border border-line px-3" open={!!unit}>
+          <summary className="min-h-11 cursor-pointer py-3 text-sm font-extrabold">Tambahan (opsional)</summary>
+          <Label text="Deskripsi singkat" className="mt-1"><textarea className={inputCls} rows={3} value={d.description} maxLength={1500} onChange={e => setD({ ...d, description: e.target.value })}/></Label>
+          <Label text="Spesifikasi teks" hint="(satu baris per poin, mis. Mesin: Hino RK8)" className="mt-3"><textarea className={inputCls} rows={5} value={d.specs} maxLength={3000} onChange={e => setD({ ...d, specs: e.target.value })}/></Label>
+          <div className="mb-2 mt-2 flex flex-wrap gap-x-6">
+            <Check checked={d.is_featured} onChange={v => setD({ ...d, is_featured: v })} label="Unit unggulan (tampil besar di beranda)"/>
+            <Check checked={d.is_active} onChange={v => setD({ ...d, is_active: v })} label="Tampil di website"/>
+          </div>
+        </details>
       </div>
-      <Label text="Deskripsi singkat" className="mt-3"><textarea className={inputCls} rows={3} value={d.description} maxLength={1500} onChange={e => setD({ ...d, description: e.target.value })}/></Label>
-      <Label text="Spesifikasi" hint="(satu baris per poin, mis. Mesin: Hino RK8; AC; Reclining seat)" className="mt-3"><textarea className={inputCls} rows={6} value={d.specs} maxLength={3000} onChange={e => setD({ ...d, specs: e.target.value })}/></Label>
-      <div className="mt-3 flex flex-wrap gap-x-6">
-        <Check checked={d.is_featured} onChange={v => setD({ ...d, is_featured: v })} label="Unit unggulan (ditampilkan besar di atas)"/>
-        <Check checked={d.is_active} onChange={v => setD({ ...d, is_active: v })} label="Tampil di website"/>
-      </div>
-      <div className="mt-4"><button className={btnPrimary} disabled={busy} onClick={save}>{busy ? 'Menyimpan…' : unit ? 'Simpan perubahan' : 'Buat unit'}</button></div>
-      {unit ? <>
-        <PhotoManager unitId={unit.id} kind="unit" title="Foto unit" hint="Foto pertama jadi foto utama." showGalleryToggle/>
-        <PhotoManager unitId={unit.id} kind="spec" title="Foto spesifikasi" hint="Mis. foto interior, kursi, dashboard, atau daftar spesifikasi." showGalleryToggle={false}/>
-      </> : <p className="mt-4 rounded-lg bg-cream p-3 text-sm text-muted">Simpan unit dulu, lalu foto bisa ditambahkan.</p>}
+      <div className="mt-5"><button className={btnPrimary} disabled={busy} onClick={save}>{busy ? 'Menyimpan…' : unit ? 'Simpan perubahan' : 'Simpan unit'}</button></div>
+      {unit && <>
+        <PhotoManager unitId={unit.id} kind="spec" title="Foto spesifikasi" hint="Tampil di popup unit pada halaman golongan." showGalleryToggle={false}/>
+        <PhotoManager unitId={unit.id} kind="unit" title="Foto unit (tampak bus)" hint="Opsional. Foto pertama jadi foto sampul; jika kosong dipakai foto spesifikasi pertama." showGalleryToggle/>
+      </>}
     </Card>
   </>
 }
@@ -120,19 +180,20 @@ function UnitsSection({ classes }: { classes: FleetClass[] }) {
 
   if (editing !== null) {
     const u = editing === 'new' ? null : units.rows.find(x => x.id === editing) ?? null
-    return <UnitEditor key={String(editing)} unit={u} classes={classes} onBack={() => { setEditing(null); void units.reload(); void photos.reload() }} onSaved={async id => { await units.reload(); setEditing(id) }}/>
+    return <UnitEditor key={String(editing)} unit={u} classes={classes} onBack={() => { setEditing(null); void units.reload(); void photos.reload() }} onSaved={async id => { await units.reload(); await photos.reload(); if (editing === 'new') setEditing(null); else setEditing(id) }}/>
   }
   return <>
     <PageTitle title="Unit Armada"><button className={btnPrimary} onClick={() => setEditing('new')}>＋ Tambah unit</button></PageTitle>
     {units.loading ? <p className="text-muted">Memuat…</p> : units.rows.length === 0 ? <Card><p className="text-muted">Belum ada unit.</p></Card> : <div className="space-y-3">
       {units.rows.map((u, i) => {
-        const cover = photos.rows.filter(p => p.unit_id === u.id && p.kind === 'unit').sort((a, b) => a.sort - b.sort)[0]
+        const own = photos.rows.filter(p => p.unit_id === u.id).sort((a, b) => a.sort - b.sort)
+        const cover = own.find(p => p.kind === 'unit') ?? own.find(p => p.kind === 'spec')
         const c = classes.find(x => x.id === u.class_id)
         return <Card key={u.id} className="flex flex-wrap items-center gap-3">
           {cover ? <img src={cover.url} alt="" className="h-16 w-24 rounded-lg object-cover"/> : <div className="grid h-16 w-24 place-items-center rounded-lg bg-cream text-xs text-muted">Tanpa foto</div>}
           <div className="min-w-0 flex-1">
             <p className="font-display text-lg font-extrabold leading-tight">{u.name}</p>
-            <p className="text-sm text-muted">{c ? `${c.name} · ${c.seats_label}` : 'Tanpa golongan'}{u.is_featured && ' · Unggulan'}{!u.is_active && ' · Disembunyikan'}</p>
+            <p className="text-sm text-muted">{c ? `${c.name} · ${u.seats ? `${u.seats} kursi` : c.seats_label}` : 'Tanpa golongan'}{u.is_featured && ' · Unggulan'}{!u.is_active && ' · Disembunyikan'}</p>
           </div>
           <div className="flex flex-wrap gap-1.5">
             <button className={btnCls} disabled={i === 0} onClick={() => move(i, -1)} aria-label="Naikkan">↑</button>

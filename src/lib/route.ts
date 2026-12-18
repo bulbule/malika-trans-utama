@@ -12,7 +12,7 @@ export function useHash() {
 
 export const PLAN_KEY = 'malika-plan'
 // Dipakai halaman artikel: simpan tujuan, lalu buka formulir di beranda.
-export function startPlan(place: string, source: string) {
-  try { sessionStorage.setItem(PLAN_KEY, JSON.stringify({ place, source })) } catch { /* abaikan */ }
+export function startPlan(place: string, source: string, vehicle = '') {
+  try { sessionStorage.setItem(PLAN_KEY, JSON.stringify({ place, source, vehicle })) } catch { /* abaikan */ }
   window.location.hash = '#rencana'
 }

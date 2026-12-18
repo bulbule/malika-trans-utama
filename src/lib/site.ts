@@ -3,7 +3,16 @@ import { supabase } from './supabase'
 import { rateGroups } from '../malika'
 
 export type FleetClass = { id: number; name: string; seats_label: string; note: string; sort: number; is_active: boolean }
-export type Unit = { id: number; class_id: number | null; name: string; description: string; specs: string; is_featured: boolean; is_active: boolean; sort: number }
+export type Unit = { id: number; class_id: number | null; name: string; description: string; specs: string; seats: number | null; features: string[]; is_featured: boolean; is_active: boolean; sort: number }
+export const FEATURES = [
+  { key: 'wc', label: 'Toilet (WC)' },
+  { key: 'smoking', label: 'Smoking area' },
+  { key: 'dispenser', label: 'Dispenser' },
+  { key: 'tv', label: 'TV' },
+  { key: 'karaoke', label: 'Karaoke' },
+  { key: 'charger', label: 'Port charger' },
+] as const
+export const featureLabel = (key: string) => FEATURES.find(f => f.key === key)?.label ?? key
 export type Photo = { id: number; unit_id: number | null; kind: 'unit' | 'spec' | 'general'; url: string; storage_path: string | null; caption: string; in_gallery: boolean; sort: number }
 export type RateRoute = { id: number; group_title: string; route: string; duration: string; sort: number; is_active: boolean }
 export type Rate = { route_id: number; class_id: number; price: number }
@@ -46,7 +55,7 @@ export function fallbackData(): SiteData {
   const gal = (n: number, url: string, caption: string): Photo => ({ id: 100 + n, unit_id: null, kind: 'general', url, storage_path: null, caption, in_gallery: true, sort: n })
   return {
     classes,
-    units: [{ id: 1, class_id: 1, name: 'Jetbus 5 · 59 Kursi', description: 'Big Bus untuk perjalanan jarak jauh. Konfirmasi ketersediaan unit untuk tanggal perjalananmu.', specs: '', is_featured: true, is_active: true, sort: 1 }],
+    units: [{ id: 1, class_id: 1, name: 'Jetbus 5 · 59 Kursi', description: 'Big Bus untuk perjalanan jarak jauh. Konfirmasi ketersediaan unit untuk tanggal perjalananmu.', specs: '', seats: 59, features: [], is_featured: true, is_active: true, sort: 1 }],
     photos: [
       { id: 1, unit_id: 1, kind: 'unit', url: '/images/malika-fleet.webp', storage_path: null, caption: 'Jetbus 5 Malika Wisata berlatar gedung kota', in_gallery: false, sort: 1 },
       { id: 2, unit_id: 1, kind: 'unit', url: '/images/malika-bus.webp', storage_path: null, caption: 'Jetbus 5 Malika Wisata tampak depan dan samping', in_gallery: false, sort: 2 },
@@ -99,7 +108,7 @@ async function loadAll(): Promise<SiteData> {
   }
 }
 
-const CACHE_KEY = 'malika-site-v1'
+const CACHE_KEY = 'malika-site-v2'
 function readCache(): SiteData | null {
   try {
     const raw = localStorage.getItem(CACHE_KEY)

@@ -4,8 +4,8 @@ import { busNames, contact, official } from './malika'
 import { Brand, Icon, Picture, SectionHeading, outline, primary, rupiah, wrap } from './ui'
 import type { Glyph } from './ui'
 import { supabase } from './lib/supabase'
-import { fetchArticle, priceOf, useSiteData } from './lib/site'
-import type { Article, SiteData, Unit } from './lib/site'
+import { FEATURES, featureLabel, fetchArticle, priceOf, useSiteData } from './lib/site'
+import type { Article, FleetClass, SiteData, Unit } from './lib/site'
 import { Markdown } from './lib/markdown'
 import { PLAN_KEY, startPlan, useHash } from './lib/route'
 
@@ -59,6 +59,9 @@ function Home({ data }: { data: SiteData }) {
   const [saved, setSaved] = useState(false)
   const [trap, setTrap] = useState('')
   const [unitOpen, setUnitOpen] = useState<Unit | null>(null)
+  const [sent, setSent] = useState(false)
+  const planDialog = useRef<HTMLDialogElement>(null)
+  const priceDialog = useRef<HTMLDialogElement>(null)
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [date, setDate] = useState('')
@@ -72,12 +75,10 @@ function Home({ data }: { data: SiteData }) {
   const [vehicle, setVehicle] = useState('')
   const [copyStatus, setCopyStatus] = useState('')
   const [error, setError] = useState('')
-  const dialog = useRef<HTMLDialogElement>(null)
   const photoDialog = useRef<HTMLDialogElement>(null)
-  const unitDialog = useRef<HTMLDialogElement>(null)
   const lastSaved = useRef('')
-  const destination = useRef<HTMLInputElement>(null)
   const pickup = useRef<HTMLInputElement>(null)
+  const destination = useRef<HTMLInputElement>(null)
   const count = Number(passengers)
   const slide = slides[active]
   const { classes, units, photos, routes, destinations, articles, settings } = data
@@ -90,19 +91,20 @@ function Home({ data }: { data: SiteData }) {
   const galleryPhotos = photos.filter(p => p.in_gallery)
   const photosOf = (unitId: number, kind: 'unit' | 'spec') => photos.filter(p => p.unit_id === unitId && p.kind === kind)
   const featuredUnits = units.filter(u => u.is_featured)
-  const otherUnits = units.filter(u => !u.is_featured)
   const cardDestinations = destinations.filter(d => d.show_card)
   const otherDestinations = destinations.filter(d => !d.show_card)
   const dateText = date ? new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' }).format(new Date(`${date}T12:00:00`)) : ''
   const message = `Halo Malika Trans Utama, saya ingin meminta penawaran sewa kendaraan.${name.trim() ? `\nNama: ${name.trim()}` : ''}\nJemput: ${from.trim()}\nTujuan: ${to.trim()}\nBerangkat: ${dateText}\nRombongan: ${count} orang\nArmada: ${vehicle || 'Mohon rekomendasi'}`
-  const plan = (place?: string, requestedVehicle?: string) => {
+  const waUrl = `${contact.whatsapp}?text=${encodeURIComponent(message)}`
+  const plan = (place?: string, requestedVehicle?: string, src?: string) => {
     if (place) setTo(place)
     if (requestedVehicle) setVehicle(requestedVehicle)
-    setSource(place ? `destinasi:${place}` : requestedVehicle ? `armada:${requestedVehicle}` : 'website')
+    setSource(src ?? (place ? `destinasi:${place}` : requestedVehicle ? `armada:${requestedVehicle}` : 'website'))
     setError('')
-    setView('rencana')
-    ;(place ? destination : pickup).current?.focus({ preventScroll: true })
-    document.getElementById('rencana')?.scrollIntoView({ block: 'center' })
+    setSent(false)
+    setCopyStatus('')
+    priceDialog.current?.close()
+    planDialog.current?.showModal()
   }
   const navigate = (id: string) => {
     setView(id)
@@ -117,17 +119,14 @@ function Home({ data }: { data: SiteData }) {
       const raw = sessionStorage.getItem(PLAN_KEY)
       if (raw) {
         sessionStorage.removeItem(PLAN_KEY)
-        const p = JSON.parse(raw) as { place: string; source: string }
-        if (p.place) setTo(p.place)
-        setSource(p.source || 'website')
-        setTimeout(() => { document.getElementById('rencana')?.scrollIntoView({ block: 'center' }); destination.current?.focus({ preventScroll: true }) }, 80)
+        const p = JSON.parse(raw) as { place?: string; source?: string; vehicle?: string }
+        setTimeout(() => plan(p.place || undefined, p.vehicle || undefined, p.source || undefined), 120)
         return
       }
     } catch { /* abaikan */ }
     const id = window.location.hash.slice(1)
     if (id && !id.startsWith('/')) setTimeout(() => document.getElementById(id)?.scrollIntoView(), 80)
   }, [])
-  useEffect(() => { if (unitOpen) unitDialog.current?.showModal() }, [unitOpen])
   async function copyQuote() {
     try {
       await navigator.clipboard.writeText(message)
@@ -150,7 +149,9 @@ function Home({ data }: { data: SiteData }) {
       lastSaved.current = message
       void supabase.from('bookings').insert({ name: name.trim(), pickup: from.trim(), destination: to.trim(), depart_date: date || null, passengers: count, vehicle, source }).then(({ error }) => setSaved(!error), () => setSaved(false))
     }
-    dialog.current?.showModal()
+    setSent(true)
+    const w = window.open(waUrl, '_blank')
+    if (w) w.opener = null
   }
 
   return <div id="beranda" className="min-h-screen bg-cream pb-[calc(64px+env(safe-area-inset-bottom))] text-ink lg:pb-0">
@@ -231,27 +232,22 @@ function Home({ data }: { data: SiteData }) {
             </article>
           })}
           <h3 className="mt-8 font-display text-xl font-extrabold">Golongan Armada</h3>
+          <p className="mt-1 text-sm text-muted">Pilih golongan untuk melihat unit bus, foto spesifikasi, dan fasilitasnya.</p>
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {classes.map(c => <article key={c.id} className="flex flex-col items-start rounded-xl border border-line p-4"><h3 className="font-display text-lg font-extrabold">{c.name}</h3><p className="mt-1 text-sm font-bold text-brand-blue">{c.seats_label}</p><p className="mt-2 flex-1 text-sm text-muted">{c.note}</p><button className={`${outline} mt-3`} onClick={() => plan(undefined, c.name)}>Pilih {c.name}</button></article>)}
+            {classes.map(c => {
+              const list = units.filter(u => u.class_id === c.id)
+              const cover = coverOf(data, list[0])
+              return <a key={c.id} href={`#/armada/${c.id}`} className="group flex flex-col overflow-hidden rounded-xl border border-line bg-white hover:border-brand-blue">
+                {cover ? <Picture src={cover.url} alt="" loading="lazy" className="aspect-[1.9] w-full object-cover"/> : <div className="grid aspect-[1.9] w-full place-items-center bg-[#e9eeff] text-brand-blue"><Icon name="bus" size={40}/></div>}
+                <div className="flex flex-1 flex-col p-4">
+                  <h3 className="font-display text-lg font-extrabold">{c.name}</h3>
+                  <p className="mt-1 text-sm font-bold text-brand-blue">{c.seats_label}</p>
+                  <p className="mt-2 flex-1 text-sm text-muted">{c.note}</p>
+                  <span className="mt-3 inline-flex items-center gap-1.5 text-sm font-extrabold text-brand-blue group-hover:underline">{list.length ? `Lihat ${list.length} unit` : 'Lihat detail'} <Icon name="arrow" size={16}/></span>
+                </div>
+              </a>
+            })}
           </div>
-          {otherUnits.length > 0 && <>
-            <h3 className="mt-8 font-display text-xl font-extrabold">Unit Armada</h3>
-            <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {otherUnits.map(u => {
-                const cover = photosOf(u.id, 'unit')[0]
-                const c = classes.find(x => x.id === u.class_id)
-                return <article key={u.id} className="overflow-hidden rounded-xl border border-line bg-white">
-                  {cover ? <Picture src={cover.url} alt={cover.caption || u.name} loading="lazy" className="aspect-[1.6] w-full object-cover"/> : <div className="aspect-[1.6] w-full bg-[#e9eeff]"/>}
-                  <div className="p-4">
-                    <h4 className="font-display text-lg font-extrabold">{u.name}</h4>
-                    {c && <p className="mt-0.5 text-sm font-bold text-brand-blue">{c.name} · {c.seats_label}</p>}
-                    {u.description && <p className="mt-2 line-clamp-3 text-sm text-muted">{u.description}</p>}
-                    <div className="mt-3 flex flex-wrap gap-2"><button className={outline} onClick={() => setUnitOpen(u)}>Foto & Spesifikasi</button><button className={outline} onClick={() => plan(undefined, u.name)}>Minta Penawaran</button></div>
-                  </div>
-                </article>
-              })}
-            </div>
-          </>}
           <details className="mt-5 rounded-xl border border-line bg-cream px-4">
             <summary className="min-h-11 cursor-pointer py-3 text-sm font-extrabold">Nama-Nama Bus Malika Wisata</summary>
             <ol className="list-decimal space-y-1 pb-4 pl-5 text-sm text-muted sm:columns-2">{busNames.map(name => <li key={name} className="break-inside-avoid">{name}</li>)}</ol>
@@ -278,43 +274,21 @@ function Home({ data }: { data: SiteData }) {
       </section>
 
       <section id="rencana" aria-labelledby="price-title" className={`${wrap} scroll-mt-6 pb-10 md:pb-14`}>
-        <SectionHeading id="price-title" tag="Price List" title="Daftar Harga Sewa Bus"><p>{settings.rates_intro}</p></SectionHeading>
-        <div className="mt-5 rounded-2xl border border-line bg-white p-4 sm:p-6">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="text-sm font-bold">Jenis Armada<select className="mt-1 block min-h-11 w-full rounded-lg border border-line bg-cream px-2 text-sm" value={rateType} onChange={e => setRateType(Number(e.target.value))}>{pricedClasses.map((c, i) => <option key={c.id} value={i}>{c.name} · {c.seats_label}</option>)}</select></label>
-            <label className="text-sm font-bold">Durasi Sewa<select className="mt-1 block min-h-11 w-full rounded-lg border border-line bg-cream px-2 text-sm" value={rateGroup} onChange={e => setRateGroup(Number(e.target.value))}>{groupTitles.map((t, i) => <option key={t} value={i}>{t}</option>)}</select></label>
-          </div>
-          <table className="mt-5 w-full table-fixed text-left text-sm">
-            <caption className="sr-only">{settings.rates_label}: {cls?.name}, {groupTitle}</caption>
-            <thead className="bg-cream"><tr><th scope="col" className="p-2 sm:p-3">Tujuan & durasi</th><th scope="col" className="w-[110px] p-2 text-right sm:w-[160px] sm:p-3">{settings.rates_label}</th></tr></thead>
-            <tbody>{visibleRoutes.map(r => {
-              const price = cls ? priceOf(data, r.id, cls.id) : undefined
-              return <tr key={r.id} className="border-b border-line"><th scope="row" className="p-2 font-semibold sm:p-3">{r.route}<span className="block font-normal text-muted">{r.duration}</span></th><td className="p-2 text-right font-extrabold text-brand-blue sm:p-3">{price ? rupiah(price) : 'Hubungi kami'}</td></tr>
-            })}</tbody>
-          </table>
-          <details className="mt-3 text-sm text-muted">
-            <summary className="min-h-11 cursor-pointer py-3 font-extrabold text-ink">Ketentuan sewa</summary>
-            <ul className="list-disc space-y-1 pl-5">{termLines.map((t, i) => <li key={i}>{t}</li>)}</ul>
-          </details>
-          <div className="mt-3 flex flex-wrap gap-2"><a href={contact.whatsapp} target="_blank" rel="noreferrer" className={primary}><Icon name="chat" size={18}/> Cek Harga Terbaru</a></div>
+        <SectionHeading id="price-title" tag="Price List" title="Harga & Pemesanan"><p>Cek estimasi tarif per tujuan dan durasi, lalu kirim rencana perjalananmu lewat WhatsApp.</p></SectionHeading>
+        <div className="mt-5 grid gap-3 md:grid-cols-3">
+          <button onClick={() => priceDialog.current?.showModal()} className="flex items-start gap-3 rounded-2xl border border-line bg-white p-5 text-left hover:border-brand-blue">
+            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#ecf0ff] text-brand-blue"><Icon name="calendar" size={22}/></span>
+            <span><b className="block font-display text-lg font-extrabold">Estimasi Harga</b><span className="mt-1 block text-sm text-muted">Lihat tarif per tujuan, durasi, dan jenis armada.</span></span>
+          </button>
+          <button onClick={() => plan()} className="flex items-start gap-3 rounded-2xl border border-line bg-white p-5 text-left hover:border-brand-blue">
+            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#ecf0ff] text-brand-blue"><Icon name="bus" size={22}/></span>
+            <span><b className="block font-display text-lg font-extrabold">Rencanakan Perjalanan</b><span className="mt-1 block text-sm text-muted">Isi tujuan dan tanggal, kirim ke WhatsApp Malika.</span></span>
+          </button>
+          <a href={contact.whatsapp} target="_blank" rel="noreferrer" className="flex items-start gap-3 rounded-2xl bg-brand-red p-5 text-left text-white hover:bg-[#a8102a]">
+            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/20"><Icon name="chat" size={22}/></span>
+            <span><b className="block font-display text-lg font-extrabold">Chat WhatsApp</b><span className="mt-1 block text-sm text-white/90">Tanya harga dan ketersediaan langsung ke admin.</span></span>
+          </a>
         </div>
-        <form onSubmit={submit} className="mt-5 rounded-[21px] border border-line bg-white p-4 shadow-[0_14px_35px_-18px_#19253255] sm:p-6">
-          <div className="mb-4 flex items-center gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#ecf0ff] text-brand-blue"><Icon name="bus" size={21}/></span>
-            <div><h2 id="plan-title" className="font-display text-xl font-extrabold leading-tight tracking-tight">Rencanakan Perjalanan</h2><p className="mt-0.5 text-sm text-muted">Isi detail perjalanan untuk menyiapkan permintaan penawaran.</p></div>
-          </div>
-          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            <Field name="Nama (opsional)" icon="users"><input value={name} onChange={e => setName(e.target.value)} className={input} placeholder="Nama Anda" maxLength={100} autoComplete="name"/></Field>
-            <Field name="Lokasi Jemput" icon="start"><input ref={pickup} value={from} onChange={e => setFrom(e.target.value)} className={input} placeholder="Kota asal" required/></Field>
-            <Field name="Tujuan" icon="pin"><input ref={destination} value={to} onChange={e => setTo(e.target.value)} className={input} placeholder="Masukkan tujuan" required/></Field>
-            <Field name="Tanggal Berangkat" icon="calendar"><input className={`${input} cursor-pointer`} type="date" min={today()} value={date} onChange={e => setDate(e.target.value)} required/></Field>
-            <Field name="Penumpang" icon="users"><input className={input} type="number" min="1" max="500" value={passengers} onChange={e => setPassengers(e.target.value)} required/></Field>
-            <Field name="Pilihan Armada" icon="bus"><select className={input} value={vehicle} onChange={e => setVehicle(e.target.value)}><option value="">Mohon rekomendasi</option>{units.map(u => <option key={`u${u.id}`}>{u.name}</option>)}{classes.map(c => <option key={`c${c.id}`}>{c.name}</option>)}</select></Field>
-            <input tabIndex={-1} aria-hidden="true" autoComplete="off" value={trap} onChange={e => setTrap(e.target.value)} className="absolute -left-[9999px] size-px opacity-0"/>
-            <button className={`${primary} sm:col-span-2 lg:col-span-full lg:justify-self-end`}>Buat Permintaan <Icon name="arrow" size={18}/></button>
-          </div>
-          {error && <p role="alert" className="mt-3 text-sm font-bold text-red-800">{error}</p>}
-        </form>
       </section>
 
       <div className={`${wrap} pb-12`}>
@@ -378,29 +352,87 @@ function Home({ data }: { data: SiteData }) {
       {galleryPhotos[photo] && <Picture key={galleryPhotos[photo].id} src={galleryPhotos[photo].url} alt={galleryPhotos[photo].caption} className="max-h-[65dvh] w-full rounded-xl bg-cream object-contain"/>}
     </dialog>
 
-    <dialog ref={unitDialog} aria-label="Detail unit armada" onClose={() => setUnitOpen(null)} className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-3xl overflow-auto rounded-2xl bg-white p-4 text-ink backdrop:bg-[#0b1725bb] sm:p-6" onClick={e => { if (e.target === e.currentTarget) unitDialog.current?.close() }}>
-      {unitOpen && <UnitDetail unit={unitOpen} data={data} onClose={() => unitDialog.current?.close()} onOrder={() => { unitDialog.current?.close(); plan(undefined, unitOpen.name) }}/>}
+    {unitOpen && <UnitModal key={unitOpen.id} unit={unitOpen} data={data} onClose={() => setUnitOpen(null)} onOrder={() => { const n = unitOpen.name; setUnitOpen(null); plan(undefined, n) }}/>}
+
+    <dialog ref={priceDialog} aria-labelledby="price-dialog-title" className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-2xl overflow-auto rounded-[22px] bg-white p-4 text-ink backdrop:bg-[#0b1725bb] sm:p-6" onClick={e => { if (e.target === e.currentTarget) priceDialog.current?.close() }}>
+      <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-extrabold tracking-[.14em] text-brand-blue">PRICE LIST</p><h2 id="price-dialog-title" className="mt-1 font-display text-2xl font-extrabold">Estimasi Harga Sewa Bus</h2></div><button type="button" className={`${outline} !px-3`} aria-label="Tutup" onClick={() => priceDialog.current?.close()}><Icon name="close"/></button></div>
+      <p className="mt-2 text-sm text-muted">{settings.rates_intro}</p>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <label className="text-sm font-bold">Jenis Armada<select className="mt-1 block min-h-11 w-full rounded-lg border border-line bg-cream px-2 text-sm" value={rateType} onChange={e => setRateType(Number(e.target.value))}>{pricedClasses.map((c, i) => <option key={c.id} value={i}>{c.name} · {c.seats_label}</option>)}</select></label>
+        <label className="text-sm font-bold">Durasi Sewa<select className="mt-1 block min-h-11 w-full rounded-lg border border-line bg-cream px-2 text-sm" value={rateGroup} onChange={e => setRateGroup(Number(e.target.value))}>{groupTitles.map((t, i) => <option key={t} value={i}>{t}</option>)}</select></label>
+      </div>
+      <table className="mt-4 w-full table-fixed text-left text-sm">
+        <caption className="sr-only">{settings.rates_label}: {cls?.name}, {groupTitle}</caption>
+        <thead className="bg-cream"><tr><th scope="col" className="p-2 sm:p-3">Tujuan & durasi</th><th scope="col" className="w-[110px] p-2 text-right sm:w-[160px] sm:p-3">{settings.rates_label}</th></tr></thead>
+        <tbody>{visibleRoutes.map(r => {
+          const price = cls ? priceOf(data, r.id, cls.id) : undefined
+          return <tr key={r.id} className="border-b border-line"><th scope="row" className="p-2 font-semibold sm:p-3">{r.route}<span className="block font-normal text-muted">{r.duration}</span></th><td className="p-2 text-right font-extrabold text-brand-blue sm:p-3">{price ? rupiah(price) : 'Hubungi kami'}</td></tr>
+        })}</tbody>
+      </table>
+      <details className="mt-3 text-sm text-muted">
+        <summary className="min-h-11 cursor-pointer py-3 font-extrabold text-ink">Ketentuan sewa</summary>
+        <ul className="list-disc space-y-1 pl-5">{termLines.map((t, i) => <li key={i}>{t}</li>)}</ul>
+      </details>
+      <div className="mt-3 flex flex-wrap gap-2"><a href={contact.whatsapp} target="_blank" rel="noreferrer" className={primary}><Icon name="chat" size={18}/> Cek Harga Terbaru</a><button className={outline} onClick={() => plan()}>Rencanakan Perjalanan <Icon name="arrow" size={17}/></button></div>
     </dialog>
 
-    <dialog ref={dialog} aria-labelledby="result-title" className="fixed inset-0 m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-lg overflow-auto rounded-[22px] border border-line bg-white p-5 text-ink shadow-2xl backdrop:bg-[#0b1725bb] sm:p-7" onClick={e => { if (e.target === e.currentTarget) dialog.current?.close() }}>
-      <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-extrabold tracking-[.14em] text-brand-blue">RINGKASAN PERJALANAN</p><h2 id="result-title" className="mt-1 font-display text-2xl font-extrabold">Permintaan Penawaran</h2></div><button type="button" className={`${outline} !px-3`} aria-label="Tutup ringkasan" onClick={() => dialog.current?.close()}><Icon name="close"/></button></div>
-      <textarea aria-label="Teks permintaan penawaran" readOnly value={message} rows={6} className="mt-4 w-full resize-y rounded-xl border border-line bg-cream p-4 text-sm"/>
-      <p className="mt-3 text-sm text-muted">{saved ? 'Permintaanmu sudah tercatat di sistem Malika. ' : ''}Lanjutkan ke WhatsApp dan kirim pesannya untuk meminta konfirmasi harga dan ketersediaan. Pesanan baru resmi setelah dikonfirmasi tim Malika.</p>
-      <div className="mt-4 flex flex-wrap gap-2"><a className={primary} href={`${contact.whatsapp}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer"><Icon name="chat" size={18}/> Lanjut ke WhatsApp</a><button className={outline} onClick={copyQuote}>Salin Ringkasan</button></div>
-      <p role="status" className="mt-2 text-sm font-bold text-brand-blue">{copyStatus}</p>
+    <dialog ref={planDialog} aria-labelledby="plan-title" className="fixed inset-0 m-auto max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-xl overflow-auto rounded-[22px] bg-white p-4 text-ink backdrop:bg-[#0b1725bb] sm:p-6" onClick={e => { if (e.target === e.currentTarget) planDialog.current?.close() }}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#ecf0ff] text-brand-blue"><Icon name="bus" size={21}/></span>
+          <div><h2 id="plan-title" className="font-display text-xl font-extrabold leading-tight tracking-tight">{sent ? 'Lanjut ke WhatsApp' : 'Rencanakan Perjalanan'}</h2><p className="mt-0.5 text-sm text-muted">{sent ? 'Kirim pesannya ke admin Malika.' : 'Isi detail, lalu kirim lewat WhatsApp.'}</p></div>
+        </div>
+        <button type="button" className={`${outline} !px-3`} aria-label="Tutup" onClick={() => planDialog.current?.close()}><Icon name="close"/></button>
+      </div>
+      {sent ? <div className="mt-4">
+        <textarea aria-label="Teks permintaan penawaran" readOnly value={message} rows={7} className="w-full resize-y rounded-xl border border-line bg-cream p-4 text-sm"/>
+        <p className="mt-3 text-sm text-muted">{saved ? 'Permintaanmu sudah tercatat di sistem Malika. ' : ''}Jika WhatsApp belum terbuka, tekan tombol di bawah lalu kirim pesannya. Pesanan resmi setelah dikonfirmasi tim Malika.</p>
+        <div className="mt-4 flex flex-wrap gap-2"><a className={primary} href={waUrl} target="_blank" rel="noreferrer"><Icon name="chat" size={18}/> Buka WhatsApp</a><button className={outline} onClick={copyQuote}>Salin Ringkasan</button><button className={outline} onClick={() => setSent(false)}>Ubah Data</button></div>
+        <p role="status" className="mt-2 text-sm font-bold text-brand-blue">{copyStatus}</p>
+      </div> : <form onSubmit={submit} className="mt-4">
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          <Field name="Nama (opsional)" icon="users"><input value={name} onChange={e => setName(e.target.value)} className={input} placeholder="Nama Anda" maxLength={100} autoComplete="name"/></Field>
+          <Field name="Penumpang" icon="users"><input className={input} type="number" min="1" max="500" value={passengers} onChange={e => setPassengers(e.target.value)} required/></Field>
+          <Field name="Lokasi Jemput" icon="start"><input ref={pickup} value={from} onChange={e => setFrom(e.target.value)} className={input} placeholder="Kota asal" required/></Field>
+          <Field name="Tujuan" icon="pin"><input ref={destination} value={to} onChange={e => setTo(e.target.value)} className={input} placeholder="Masukkan tujuan" required/></Field>
+          <Field name="Tanggal Berangkat" icon="calendar"><input className={`${input} cursor-pointer`} type="date" min={today()} value={date} onChange={e => setDate(e.target.value)} required/></Field>
+          <Field name="Pilihan Armada" icon="bus"><select className={input} value={vehicle} onChange={e => setVehicle(e.target.value)}><option value="">Mohon rekomendasi</option>{classes.map(c => <option key={`c${c.id}`}>{c.name}</option>)}{units.map(u => <option key={`u${u.id}`}>{u.name}</option>)}</select></Field>
+          <input tabIndex={-1} aria-hidden="true" autoComplete="off" name="website_url" value={trap} onChange={e => setTrap(e.target.value)} className="absolute -left-[9999px] size-px opacity-0"/>
+        </div>
+        {error && <p role="alert" className="mt-3 text-sm font-bold text-red-800">{error}</p>}
+        <button className={`${primary} mt-4 w-full`}><Icon name="chat" size={18}/> Kirim via WhatsApp</button>
+        <p className="mt-2 text-center text-sm text-muted">Data perjalananmu juga tercatat agar tim Malika bisa menindaklanjuti.</p>
+      </form>}
     </dialog>
   </div>
+}
+
+function UnitModal({ unit, data, onClose, onOrder }: { unit: Unit; data: SiteData; onClose: () => void; onOrder: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => { ref.current?.showModal() }, [])
+  return <dialog ref={ref} aria-label="Detail unit armada" onClose={onClose} className="fixed inset-0 m-auto max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-3xl overflow-auto rounded-2xl bg-white p-4 text-ink backdrop:bg-[#0b1725bb] sm:p-6" onClick={e => { if (e.target === e.currentTarget) ref.current?.close() }}>
+    <UnitDetail unit={unit} data={data} onClose={() => ref.current?.close()} onOrder={onOrder}/>
+  </dialog>
+}
+
+function coverOf(data: SiteData, unit?: Unit) {
+  if (!unit) return undefined
+  const own = data.photos.filter(p => p.unit_id === unit.id)
+  return own.find(p => p.kind === 'unit') ?? own.find(p => p.kind === 'spec')
 }
 
 function UnitDetail({ unit, data, onClose, onOrder }: { unit: Unit; data: SiteData; onClose: () => void; onOrder: () => void }) {
   const c = data.classes.find(x => x.id === unit.class_id)
   const unitPhotos = data.photos.filter(p => p.unit_id === unit.id && p.kind === 'unit')
   const specPhotos = data.photos.filter(p => p.unit_id === unit.id && p.kind === 'spec')
+  const features = (unit.features ?? []).filter(k => FEATURES.some(f => f.key === k))
+  const ask = `Halo Malika Trans Utama, saya tertarik dengan unit ${unit.name}${unit.seats ? ` (${unit.seats} kursi)` : ''}. Mohon info ketersediaan dan harganya.`
   return <div>
     <div className="flex items-start justify-between gap-3">
-      <div><h2 className="font-display text-2xl font-extrabold">{unit.name}</h2>{c && <p className="mt-1 text-sm font-bold text-brand-blue">{c.name} · {c.seats_label}</p>}</div>
+      <div><h2 className="font-display text-2xl font-extrabold">{unit.name}</h2><p className="mt-1 text-sm font-bold text-brand-blue">{[c?.name, unit.seats ? `${unit.seats} kursi` : c?.seats_label].filter(Boolean).join(' · ')}</p></div>
       <button type="button" className={`${outline} !px-3`} aria-label="Tutup" onClick={onClose}><Icon name="close"/></button>
     </div>
+    {features.length > 0 && <ul className="mt-3 flex flex-wrap gap-2" aria-label="Fasilitas unit">{features.map(k => <li key={k} className="inline-flex items-center gap-1.5 rounded-full bg-[#ecf0ff] px-3 py-1 text-sm font-bold text-brand-blue"><Icon name="shield" size={15}/>{featureLabel(k)}</li>)}</ul>}
     {unit.description && <p className="mt-3 text-base leading-relaxed text-muted">{unit.description}</p>}
     {unitPhotos.length > 0 && <div className="mt-4 grid gap-3 sm:grid-cols-2">{unitPhotos.map(p => <figure key={p.id}><Picture src={p.url} alt={p.caption || unit.name} loading="lazy" className="aspect-[1.6] w-full rounded-xl bg-cream object-cover"/>{p.caption && <figcaption className="mt-1 text-sm text-muted">{p.caption}</figcaption>}</figure>)}</div>}
     {(unit.specs.trim() || specPhotos.length > 0) && <div className="mt-5">
@@ -408,8 +440,45 @@ function UnitDetail({ unit, data, onClose, onOrder }: { unit: Unit; data: SiteDa
       {unit.specs.trim() && <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-muted">{unit.specs}</p>}
       {specPhotos.length > 0 && <div className="mt-3 grid gap-3 sm:grid-cols-2">{specPhotos.map(p => <figure key={p.id}><Picture src={p.url} alt={p.caption || 'Foto spesifikasi'} loading="lazy" className="w-full rounded-xl bg-cream object-contain"/>{p.caption && <figcaption className="mt-1 text-sm text-muted">{p.caption}</figcaption>}</figure>)}</div>}
     </div>}
-    <button className={`${primary} mt-5`} onClick={onOrder}>Minta Penawaran Unit Ini <Icon name="arrow" size={18}/></button>
+    <div className="mt-5 rounded-xl bg-cream p-4">
+      <h3 className="font-display text-lg font-extrabold">Hubungi Admin</h3>
+      <p className="mt-1 text-sm text-muted">Tanya ketersediaan dan harga unit ini.</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <a className={primary} href={`${contact.whatsapp}?text=${encodeURIComponent(ask)}`} target="_blank" rel="noreferrer"><Icon name="chat" size={18}/> WhatsApp Admin</a>
+        <a className={outline} href={`tel:${contact.tel}`}>Telepon {contact.phone}</a>
+        <button className={outline} onClick={onOrder}>Rencanakan Perjalanan <Icon name="arrow" size={17}/></button>
+      </div>
+    </div>
   </div>
+}
+
+function ClassPage({ id, data }: { id: number; data: SiteData }) {
+  const c = data.classes.find(x => x.id === id)
+  const [open, setOpen] = useState<Unit | null>(null)
+  useEffect(() => { window.scrollTo({ top: 0 }) }, [id])
+  if (!c) return <PageShell><div className="py-10 text-center"><h1 className="font-display text-2xl font-extrabold">Golongan tidak ditemukan</h1><a href="#armada" className={`${outline} mt-4`}>Kembali ke armada</a></div></PageShell>
+  const list = data.units.filter(u => u.class_id === c.id)
+  return <PageShell>
+    <a href="#armada" className="text-sm font-bold text-brand-blue hover:underline">← Semua golongan</a>
+    <div className="mt-3"><SectionHeading id="class-title" tag="Golongan armada" title={c.name}><p><b className="text-brand-blue">{c.seats_label}</b>{c.note ? ` · ${c.note}` : ''}</p></SectionHeading></div>
+    {list.length === 0 ? <div className="mt-6 rounded-2xl border border-line bg-white p-6"><p className="text-muted">Unit golongan ini belum ditampilkan. Hubungi admin untuk info ketersediaan.</p><a href={`${contact.whatsapp}?text=${encodeURIComponent(`Halo Malika Trans Utama, saya ingin info armada ${c.name}.`)}`} target="_blank" rel="noreferrer" className={`${primary} mt-4`}><Icon name="chat" size={18}/> WhatsApp Admin</a></div> :
+    <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {list.map(u => {
+        const cover = coverOf(data, u)
+        const features = (u.features ?? []).filter(k => FEATURES.some(f => f.key === k))
+        return <button key={u.id} onClick={() => setOpen(u)} className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-white text-left hover:border-brand-blue">
+          {cover ? <Picture src={cover.url} alt={cover.caption || u.name} loading="lazy" className="aspect-[1.6] w-full object-cover"/> : <div className="grid aspect-[1.6] w-full place-items-center bg-[#e9eeff] text-brand-blue"><Icon name="bus" size={44}/></div>}
+          <div className="flex flex-1 flex-col p-4">
+            <h3 className="font-display text-lg font-extrabold">{u.name}</h3>
+            <p className="mt-0.5 text-sm font-bold text-brand-blue">{u.seats ? `${u.seats} kursi` : c.seats_label}</p>
+            {features.length > 0 && <p className="mt-2 text-sm text-muted">{features.map(featureLabel).join(' · ')}</p>}
+            <span className="mt-3 inline-flex items-center gap-1.5 text-sm font-extrabold text-brand-blue group-hover:underline">Foto & spesifikasi <Icon name="arrow" size={16}/></span>
+          </div>
+        </button>
+      })}
+    </div>}
+    {open && <UnitModal key={open.id} unit={open} data={data} onClose={() => setOpen(null)} onOrder={() => { const n = open.name; setOpen(null); startPlan('', `armada:${n}`, n) }}/>}
+  </PageShell>
 }
 
 function ArticleCards({ items }: { items: SiteData['articles'] }) {
@@ -484,5 +553,6 @@ export default function App() {
   const data = useSiteData()
   if (hash.startsWith('#/admin')) return <Suspense fallback={<p className="p-8 text-center">Memuat dashboard…</p>}><Admin/></Suspense>
   if (hash.startsWith('#/inspirasi')) return <InspirationPages hash={hash} data={data}/>
+  if (hash.startsWith('#/armada/')) return <ClassPage id={Number(hash.slice(9).split(/[?#/]/)[0])} data={data}/>
   return <Home data={data}/>
 }
